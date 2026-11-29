@@ -331,6 +331,9 @@ private:
     QVariantMap _roomModels;                        ///< "room:<vehicle id>" -> vehicle model
     QVariantMap _tunnels;                           ///< boardId -> { tunnel, hash }
     QHash<QString, QString> _published;             ///< boardId -> hash of the last upload
+    /// When room links missing from the room's vehicle list were last sent again (ms since epoch): at most once a
+    /// minute, so a link the server keeps refusing does not repeat its error every refresh
+    qint64 _lastRepublishMs = 0;
 
     QString _activeBoard;
     QString _connectingBoard;

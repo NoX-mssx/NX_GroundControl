@@ -22,11 +22,13 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
+#include <QtCore/QPointer>
 #include <QtCore/QRandomGenerator>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
 #include <QtCore/QSettings>
 #include <QtCore/QSysInfo>
+#include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkAccessManager>
@@ -1182,6 +1184,29 @@ void RoomManager::_setBoards(const QJsonArray &boards)
     } else {
         _removeRoomLinks();
     }
+
+    // A room link missing from the room's vehicles (never sent, refused, or the server lost it) is sent again: the
+    // vehicles are only published on a save otherwise, and a vehicle missing there cannot be given to an operator
+    if (admin) {
+        QSet<QString> onServer;
+        for (const QVariant &board : std::as_const(_boards)) {
+            onServer.insert(board.toMap().value(QStringLiteral("boardId")).toString());
+        }
+        bool missing = false;
+        for (const SharedLinkConfigurationPtr &config : LinkManager::instance()->linkConfigurationList()) {
+            if (config && !config->isDynamic() && (config->room() == _currentRoom) &&
+                (config->roomBoardId().isEmpty() || !onServer.contains(config->roomBoardId()))) {
+                (void) _published.remove(config->roomBoardId());
+                missing = true;
+            }
+        }
+        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+        if (missing && ((nowMs - _lastRepublishMs) >= 60000)) {
+            _lastRepublishMs = nowMs;
+            qCInfo(RoomManagerLog) << "Room links missing from the room's vehicles: sending them again";
+            QTimer::singleShot(0, this, &RoomManager::publishRoomLinks);
+        }
+    }
 }
 
 void RoomManager::_setMembers(const QJsonObject &reply)
@@ -1893,8 +1918,20 @@ void RoomManager::publishRoomLinks()
         if (_published.value(boardId) == hash) {
             continue;
         }
+        const QPointer<LinkConfiguration> guard(config);
         _request(_serverKeyOf(roomKey), QStringLiteral("PUT"), QStringLiteral("/v1/rooms/%1/boards/%2").arg(_roomIdOf(roomKey), boardId), body,
-                 [this, boardId, hash, roomKey](int status, const QJsonObject &reply) {
+                 [this, boardId, hash, roomKey, guard](int status, const QJsonObject &reply) {
+            // The link came from another room, whose vehicle on the server still has its id: in this room it is a
+            // vehicle of its own, with a new id
+            if ((reply.value(QLatin1String("error")).toString() == QLatin1String("other_room")) && guard &&
+                (guard->room() == roomKey) && (guard->roomBoardId() == boardId)) {
+                qCInfo(RoomManagerLog) << "Link" << guard->name()
+                                       << "belongs to another room on the server: new vehicle id";
+                guard->setRoomBoardId(newBoardId());
+                LinkManager::instance()->saveLinkConfigurationList();
+                QTimer::singleShot(0, this, &RoomManager::publishRoomLinks);
+                return;
+            }
             if (status != 200) {
                 _setError(_errorText(status, reply));
                 return;
