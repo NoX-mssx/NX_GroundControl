@@ -97,6 +97,8 @@ Rectangle {
                 WireGuardTunnel.copyProfileToRoom(editingConfig.adminWireGuardProfile, _room, _editRoom)
             }
         }
+        // Read before the link manager takes the edited copy: saving an existing link deletes it
+        const savedName = editingConfig.name
         if (originalConfig) {
             _linkManager.endConfigurationEditing(originalConfig, editingConfig)
         } else {
@@ -104,7 +106,6 @@ Rectangle {
             _linkManager.endCreateConfiguration(editingConfig)
         }
         // The edited copy now belongs to the link manager.
-        const savedName = editingConfig.name
         editingConfig = null
         originalConfig = null
         editorLoader.active = false
