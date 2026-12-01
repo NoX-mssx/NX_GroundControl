@@ -26872,6 +26872,11 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>The admin has not opened the table to you.</source>
       <translation>Адмін не відкрив вам таблицю.</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/RoomTableSettings.qml" line="1" />
+      <source>Every row has a tag. &quot;All&quot; shows them all.</source>
+      <translation>Усі рядки мають тег. «Усі» показує всі рядки.</translation>
+    </message>
   </context>
   <context>
     <name>RcStreamIndicator</name>

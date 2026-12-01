@@ -10,6 +10,7 @@ import QGroundControl.Controls
 /// activation date, notes, and a tag (garage, working, broken, written off). The admin may always edit it and opens
 /// it to operators in Access, for viewing or for editing. A cell is saved a second after typing stops, on Enter and
 /// when it loses focus. Columns are resized by dragging the edge of their title; a double click gives the usual width.
+/// Rows go by date, oldest first. With no tag picked in the filter the rows without a tag are shown, where new rows go.
 Item {
     id: root
 
@@ -59,12 +60,24 @@ Item {
     readonly property real _notesWidth: _customWidth("notes", Math.max(_notesMinWidth, tableFlick.width - _otherWidth))
     readonly property real _tableWidth: Math.max(tableFlick.width, _otherWidth + _notesWidth)
 
-    /// Tags shown; empty: every row
+    /// Filter chips: rows without a tag (the view the table opens with, where new rows land), each tag, every row
+    readonly property var _filterChips: [ { key: "",    label: qsTr("No tag"), color: "#C9CDD3" } ].concat(_tags).concat(
+                                        [ { key: "all", label: qsTr("All"),    color: "#FFFFFF" } ])
+
+    /// Tags shown; empty: the rows without a tag
     property var    _filter:        []
-    /// Row whose cell has the keyboard: its "changed by" tooltip stays hidden
+    property bool   _showAll:       false
+    /// Row whose cell has the keyboard: its "changed by" tooltip stays hidden, and it keeps its place in the
+    /// date order (_editingDate) until the keyboard leaves it, so a date being typed does not move it away
     property string _editingRow:    ""
+    property string _editingDate:   ""
     /// Bumped after each sync, for the counts (a changed tag does not change the number of rows)
     property int    _revision:      0
+    /// Place of each shown row, so the stripes alternate over what is shown: { rowId: place }
+    property var    _shownPlace:    ({})
+    /// When "Add row" was pressed: the row that appears soon after is scrolled to and its drone name gets the keyboard
+    property real   _addedAt:       0
+    property var    _idsBeforeAdd:  []
 
     function _customWidth(key, usual) {
         const chars = _customWidths[key]
@@ -111,11 +124,29 @@ Item {
     }
 
     function _shown(tag) {
-        return _filter.length === 0 || _filter.indexOf(tag) >= 0
+        if (_showAll) {
+            return true
+        }
+        return _filter.length === 0 ? tag === "" : _filter.indexOf(tag) >= 0
     }
 
-    function _toggleFilter(key) {
-        const filter = _filter.slice()
+    function _chipOn(key) {
+        if (key === "all") {
+            return _showAll
+        }
+        if (key === "") {
+            return !_showAll && _filter.length === 0
+        }
+        return !_showAll && _filter.indexOf(key) >= 0
+    }
+
+    function _pickChip(key) {
+        if (key === "all" || key === "") {
+            _filter = []
+            _showAll = key === "all"
+            return
+        }
+        const filter = _showAll ? [] : _filter.slice()
         const at = filter.indexOf(key)
         if (at >= 0) {
             filter.splice(at, 1)
@@ -123,6 +154,64 @@ Item {
             filter.push(key)
         }
         _filter = filter
+        _showAll = false
+    }
+
+    function _addRow() {
+        // Out of a tag filter, so the new row is in view
+        if (!_showAll) {
+            _filter = []
+        }
+        _idsBeforeAdd = _rowIds()
+        _addedAt = Date.now()
+        RoomManager.addTableRow()
+    }
+
+    function _rowIds() {
+        const ids = []
+        for (let i = 0; i < rowModel.count; i++) {
+            ids.push(rowModel.get(i).rowId)
+        }
+        return ids
+    }
+
+    /// Scrolls the row into view and starts typing its drone name
+    function _reveal(rowId) {
+        let y = 0
+        let shown = 0
+        let rowIndex = -1
+        for (let i = 0; i < rowModel.count; i++) {
+            const row = rowModel.get(i)
+            if (row.rowId === rowId) {
+                rowIndex = i
+                y = shown * _rowHeight
+            }
+            if (_shown(row.tag)) {
+                shown++
+            }
+        }
+        if (rowIndex < 0) {
+            return
+        }
+        // Computed here: the column may not have laid out the new row yet
+        const maxY = Math.max(0, shown * _rowHeight - tableFlick.height)
+        tableFlick.contentY = Math.min(maxY, Math.max(0, y - (tableFlick.height - _rowHeight) / 2))
+        const item = rowRepeater.itemAt(rowIndex)
+        if (item) {
+            item.edit("droneName")
+        }
+    }
+
+    function _placeRows() {
+        const places = {}
+        let place = 0
+        for (let i = 0; i < rowModel.count; i++) {
+            const row = rowModel.get(i)
+            if (_shown(row.tag)) {
+                places[row.rowId] = place++
+            }
+        }
+        _shownPlace = places
     }
 
     function _shownCount() {
@@ -142,7 +231,7 @@ Item {
     /// Keeps the rows on screen in step with the server without rebuilding them, so a cell keeps its focus. A cell
     /// being typed in keeps its text: it stops following its value while it has the keyboard.
     function _sync() {
-        const rows = _table.rows || []
+        const rows = _sortedRows()
         const ids = rows.map(row => row.rowId)
         for (let i = rowModel.count - 1; i >= 0; i--) {
             if (ids.indexOf(rowModel.get(i).rowId) < 0) {
@@ -167,15 +256,53 @@ Item {
             rowModel.set(i, rows[i])
         }
         _revision++
+        _placeRows()
+
+        if (_addedAt > 0) {
+            if (Date.now() - _addedAt > 10000) {
+                _addedAt = 0
+            } else {
+                const added = ids.find(id => _idsBeforeAdd.indexOf(id) < 0)
+                if (added !== undefined) {
+                    _addedAt = 0
+                    Qt.callLater(_reveal, added)
+                }
+            }
+        }
+    }
+
+    /// The hub's rows by date, oldest first; rows without a date last, and the hub's order among equal dates
+    function _sortedRows() {
+        const rows = (_table.rows || []).slice()
+        const keys = {}
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i]
+            const date = row.rowId === _editingRow ? _editingDate : (row.date || "")
+            // "~" comes after every digit; the position keeps the hub's order
+            keys[row.rowId] = (date === "" ? "~" : date) + String(i).padStart(6, "0")
+        }
+        rows.sort(function (a, b) {
+            return keys[a.rowId] === keys[b.rowId] ? 0 : (keys[a.rowId] < keys[b.rowId] ? -1 : 1)
+        })
+        return rows
     }
 
     function _setEditing(rowId, editing) {
         if (editing) {
             _editingRow = rowId
-        } else if (_editingRow === rowId) {
-            _editingRow = ""
+            const at = _rowIds().indexOf(rowId)
+            _editingDate = at >= 0 ? (rowModel.get(at).date || "") : ""
+        } else {
+            if (_editingRow === rowId) {
+                _editingRow = ""
+            }
+            // A date typed in takes its row to its place
+            Qt.callLater(_sync)
         }
     }
+
+    on_FilterChanged:   _placeRows()
+    on_ShowAllChanged:  _placeRows()
 
     Component.onCompleted: {
         _loadColumnWidths()
@@ -284,6 +411,13 @@ Item {
         property color  focusColor
         signal committed(string newValue)
         signal editing(bool active)
+
+        function edit() {
+            if (editable) {
+                field.forceActiveFocus()
+                field.selectAll()
+            }
+        }
 
         /// Stores what is typed. @p finished: the typing is over, so a date that cannot be read is put back.
         function save(finished) {
@@ -425,7 +559,7 @@ Item {
             }
 
             Repeater {
-                model: root._tags
+                model: root._filterChips
 
                 Rectangle {
                     id:                     chip
@@ -437,7 +571,7 @@ Item {
 
                     required property var modelData
                     readonly property color chipColor:  modelData.color
-                    readonly property bool  _on:        root._filter.indexOf(modelData.key) >= 0
+                    readonly property bool  _on:        root._chipOn(modelData.key)
 
                     QGCLabel {
                         id:                 chipLabel
@@ -452,16 +586,10 @@ Item {
                         hoverEnabled:   true
                         onClicked: {
                             root.forceActiveFocus()
-                            root._toggleFilter(chip.modelData.key)
+                            root._pickChip(chip.modelData.key)
                         }
                     }
                 }
-            }
-
-            QGCButton {
-                text:       qsTr("All")
-                visible:    root._filter.length > 0
-                onClicked:  root._filter = []
             }
 
             QGCLabel {
@@ -471,8 +599,8 @@ Item {
                 text: {
                     void root._revision
                     void root._filter
-                    return root._filter.length > 0 ? qsTr("%1 of %2 rows").arg(root._shownCount()).arg(rowModel.count)
-                                                   : qsTr("%1 rows").arg(rowModel.count)
+                    return root._showAll ? qsTr("%1 rows").arg(rowModel.count)
+                                         : qsTr("%1 of %2 rows").arg(root._shownCount()).arg(rowModel.count)
                 }
             }
 
@@ -480,7 +608,7 @@ Item {
                 text:       qsTr("Add row")
                 primary:    true
                 visible:    root._canEdit
-                onClicked:  RoomManager.addTableRow()
+                onClicked:  root._addRow()
             }
         }
 
@@ -570,19 +698,28 @@ Item {
                         width:  root._tableWidth
 
                         Repeater {
-                            model: rowModel
+                            id:     rowRepeater
+                            model:  rowModel
 
                             Rectangle {
                                 id:         rowItem
                                 width:      tableColumn.width
                                 height:     visible ? root._rowHeight : 0
                                 visible:    root._shown(model.tag)
-                                color:      rowHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : (index % 2 ? Qt.rgba(1, 1, 1, 0.025) : "transparent")
+                                color:      rowHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : (root._shownPlace[model.rowId] % 2 ? Qt.rgba(1, 1, 1, 0.025) : "transparent")
 
                                 required property int index
                                 required property var model
 
                                 readonly property var _tagInfo: root._tag(model.tag)
+
+                                function edit(key) {
+                                    for (let i = 0; i < root._columns.length; i++) {
+                                        if (root._columns[i].key === key && cellRepeater.itemAt(i)) {
+                                            cellRepeater.itemAt(i).edit()
+                                        }
+                                    }
+                                }
 
                                 HoverHandler { id: rowHover }
 
@@ -594,7 +731,8 @@ Item {
                                     anchors.fill: parent
 
                                     Repeater {
-                                        model: root._columns
+                                        id:     cellRepeater
+                                        model:  root._columns
 
                                         TableCell {
                                             required property var modelData
@@ -723,6 +861,9 @@ Item {
                                 void root._revision
                                 if (rowModel.count === 0) {
                                     return root._canEdit ? qsTr("No rows yet. \"Add row\" starts the table.") : qsTr("The table is empty.")
+                                }
+                                if (!root._showAll && root._filter.length === 0) {
+                                    return qsTr("Every row has a tag. \"All\" shows them all.")
                                 }
                                 return qsTr("No rows with these tags.")
                             }
