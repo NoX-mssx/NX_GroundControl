@@ -162,13 +162,11 @@ doUninstall:
     ClearErrors
     ; The exit code goes into a variable of its own. Without one, the check below read whatever $0 held before.
     ExecWait "$R0 /S -LEAVE_DATA=1 _?=$INSTDIR" $UninstallResult
+    ; Stopping here would leave no way to update: an old uninstaller that cannot be started (blocked by antivirus,
+    ; damaged) or that failed only means the new version is installed over the old files
     ${If} ${Errors}
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Failed to start previous uninstaller."
-        Abort
-    ${EndIf}
-    ; The old uninstaller has run, so stopping here would leave the computer without the program: whatever it
-    ; reports, the new version is installed over what is left
-    ${If} $UninstallResult != 0
+        DetailPrint "The previous uninstaller could not be started; installing over the old version"
+    ${ElseIf} $UninstallResult != 0
         DetailPrint "The previous uninstaller returned $UninstallResult; installing over what is left"
     ${EndIf}
 
