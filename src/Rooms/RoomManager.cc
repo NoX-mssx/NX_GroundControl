@@ -1489,9 +1489,11 @@ void RoomManager::refreshTable()
         return;
     }
     const QString roomKey = _currentRoom;
+    const quint64 changes = _tableChanges;
     _request(_serverKeyOf(roomKey), QStringLiteral("GET"), QStringLiteral("/v1/rooms/%1/table").arg(_roomIdOf(roomKey)), QJsonObject(),
-             [this, roomKey](int status, const QJsonObject &reply) {
-        if (roomKey == _currentRoom) {
+             [this, roomKey, changes](int status, const QJsonObject &reply) {
+        // A read sent before a change may hold the old values; the change's own answer brings the table
+        if ((roomKey == _currentRoom) && (changes == _tableChanges) && _tableWrites.isEmpty()) {
             _setTable(status, reply);
         }
     });
@@ -1502,20 +1504,55 @@ void RoomManager::_tableRequest(const QString &method, const QString &subPath, c
     if (_currentRoom.isEmpty()) {
         return;
     }
-    const QString roomKey = _currentRoom;
-    _request(_serverKeyOf(roomKey), method, QStringLiteral("/v1/rooms/%1/table%2").arg(_roomIdOf(roomKey), subPath), body,
-             [this, roomKey](int status, const QJsonObject &reply) {
-        if (roomKey != _currentRoom) {
-            return;
+    ++_tableChanges;
+    // Typing saves a cell every second or so: fields of a row still waiting go out with it
+    if (method == QLatin1String("PATCH")) {
+        for (qsizetype i = _tableWriteSent ? 1 : 0; i < _tableWrites.size(); ++i) {
+            TableWrite &write = _tableWrites[i];
+            if ((write.roomKey == _currentRoom) && (write.method == method) && (write.subPath == subPath)) {
+                for (auto it = body.constBegin(); it != body.constEnd(); ++it) {
+                    write.body.insert(it.key(), it.value());
+                }
+                return;
+            }
         }
-        if (status != 200) {
-            _setError(_errorText(status, reply));
-            // Back to what the hub has: an edit it refused does not stay on screen
-            refreshTable();
-            return;
+    }
+    _tableWrites.append(TableWrite{_currentRoom, method, subPath, body});
+    _sendTableWrite();
+}
+
+void RoomManager::_sendTableWrite()
+{
+    while (!_tableWriteSent && !_tableWrites.isEmpty()) {
+        const TableWrite write = _tableWrites.constFirst();
+        if (write.roomKey != _currentRoom) {
+            _tableWrites.removeFirst();
+            continue;
         }
-        _setTable(status, reply);
-    });
+        _tableWriteSent = true;
+        const QString roomKey = write.roomKey;
+        _request(_serverKeyOf(roomKey), write.method,
+                 QStringLiteral("/v1/rooms/%1/table%2").arg(_roomIdOf(roomKey), write.subPath), write.body,
+                 [this, roomKey](int status, const QJsonObject &reply) {
+            _tableWriteSent = false;
+            if (!_tableWrites.isEmpty()) {
+                _tableWrites.removeFirst();
+            }
+            if (roomKey == _currentRoom) {
+                if (status != 200) {
+                    _setError(_errorText(status, reply));
+                    if (_tableWrites.isEmpty()) {
+                        // Back to what the hub has: an edit it refused does not stay on screen
+                        refreshTable();
+                    }
+                } else if (_tableWrites.isEmpty()) {
+                    // With more changes waiting this table is already out of date: the last answer is shown
+                    _setTable(status, reply);
+                }
+            }
+            _sendTableWrite();
+        });
+    }
 }
 
 void RoomManager::addTableRow()

@@ -230,6 +230,12 @@ private:
         bool serverAdmin = false;
         QString key() const { return host + QLatin1Char(':') + QString::number(port); }
     };
+    struct TableWrite {
+        QString roomKey;
+        QString method;
+        QString subPath;
+        QJsonObject body;
+    };
     using Done = std::function<void(int status, const QJsonObject &reply)>;
 
     void _load();
@@ -280,7 +286,9 @@ private:
     void _setMemberVideo(const QString &deviceId, const QJsonObject &reply);
     /// Takes a table reply ({ rows, can_view, can_edit }); a failed one keeps the rows shown
     void _setTable(int status, const QJsonObject &reply);
+    /// Queues a change to the table; changes go to the hub one at a time, in the order they were made
     void _tableRequest(const QString &method, const QString &subPath, const QJsonObject &body);
+    void _sendTableWrite();
     void _startNextUpload();
     /// Refreshes the current room shortly, once for a burst of changes
     void _scheduleRoomRefresh();
@@ -315,6 +323,9 @@ private:
     bool _videoWatched = false;
     QVariantMap _memberVideo;
     QVariantMap _table;
+    QList<TableWrite> _tableWrites;                 ///< Not answered yet; the first one is on its way once sent
+    bool _tableWriteSent = false;
+    quint64 _tableChanges = 0;                      ///< Counts changes, so a table read that crossed one is dropped
 
     QString _deviceName;
     QString _deviceCode;

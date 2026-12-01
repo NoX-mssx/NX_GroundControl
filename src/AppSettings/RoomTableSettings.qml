@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -7,7 +8,8 @@ import QGroundControl.Controls
 
 /// Table of the current room's vehicles, kept on the room server: date, drone name and number, Starlink number and
 /// activation date, notes, and a tag (garage, working, broken, written off). The admin may always edit it and opens
-/// it to operators in Access, for viewing or for editing. A cell is saved when it loses focus or on Enter.
+/// it to operators in Access, for viewing or for editing. A cell is saved a second after typing stops, on Enter and
+/// when it loses focus. Columns are resized by dragging the edge of their title; a double click gives the usual width.
 Item {
     id: root
 
@@ -16,6 +18,7 @@ Item {
     readonly property real  _cw:        ScreenTools.defaultFontPixelWidth
     readonly property real  _lh:        ScreenTools.defaultFontPixelHeight
     readonly property real  _rowHeight: _lh * 2.1
+    readonly property real  _headerHeight: _lh * 2.6
     readonly property color _cardBorder: Qt.rgba(1, 1, 1, 0.10)
 
     readonly property var _tags: [
@@ -25,33 +28,78 @@ Item {
         { key: "retired", label: qsTr("Written off"), color: "#8A8F98" }
     ]
 
-    // Columns before the tag; notes take the room left
+    // Columns before the tag, usual widths in character widths. Until its width is set, notes take the room left.
     readonly property var _columns: [
-        { key: "date",              title: qsTr("Date"),               width: _cw * 12, date: true },
-        { key: "droneName",         title: qsTr("Drone"),              width: _cw * 18, date: false },
-        { key: "droneNumber",       title: qsTr("Drone No."),          width: _cw * 10, date: false },
-        { key: "starlinkNumber",    title: qsTr("Starlink No."),       width: _cw * 17, date: false },
-        { key: "starlinkActivated", title: qsTr("Starlink activated"), width: _cw * 14, date: true },
-        { key: "notes",             title: qsTr("Notes"),              width: 0,        date: false }
+        { key: "date",              title: qsTr("Date"),               chars: 12, date: true },
+        { key: "droneName",         title: qsTr("Drone"),              chars: 18, date: false },
+        { key: "droneNumber",       title: qsTr("Drone No."),          chars: 10, date: false },
+        { key: "starlinkNumber",    title: qsTr("Starlink No."),       chars: 17, date: false },
+        { key: "starlinkActivated", title: qsTr("Starlink activated"), chars: 14, date: true },
+        { key: "notes",             title: qsTr("Notes"),              chars: 0,  date: false }
     ]
-    readonly property real _tagWidth:       _cw * 15
+    readonly property real _tagChars:       15
     readonly property real _deleteWidth:    _lh * 1.8
     readonly property real _notesMinWidth:  _cw * 24
-    readonly property real _fixedWidth: {
+    readonly property real _minColumnWidth: _cw * 5
+
+    /// Widths set by dragging, in character widths so they follow the font size: { key: width }
+    property var _customWidths: ({})
+
+    readonly property real _tagWidth: _customWidth("tag", _tagChars * _cw)
+    /// Every column but notes, with the tag and delete columns
+    readonly property real _otherWidth: {
         let width = _tagWidth + _deleteWidth
         for (let i = 0; i < _columns.length; i++) {
-            width += _columns[i].width
+            if (_columns[i].key !== "notes") {
+                width += _customWidth(_columns[i].key, _columns[i].chars * _cw)
+            }
         }
         return width
     }
+    readonly property real _notesWidth: _customWidth("notes", Math.max(_notesMinWidth, tableFlick.width - _otherWidth))
+    readonly property real _tableWidth: Math.max(tableFlick.width, _otherWidth + _notesWidth)
 
     /// Tags shown; empty: every row
     property var    _filter:        []
-    /// Row whose cell is being edited: its values are not replaced from the server meanwhile
+    /// Row whose cell has the keyboard: its "changed by" tooltip stays hidden
     property string _editingRow:    ""
-    property bool   _syncPending:   false
     /// Bumped after each sync, for the counts (a changed tag does not change the number of rows)
     property int    _revision:      0
+
+    function _customWidth(key, usual) {
+        const chars = _customWidths[key]
+        return chars !== undefined ? chars * _cw : usual
+    }
+
+    function _columnWidth(column) {
+        return column.key === "notes" ? _notesWidth : _customWidth(column.key, column.chars * _cw)
+    }
+
+    function _setColumnWidth(key, width) {
+        const widths = Object.assign({}, _customWidths)
+        widths[key] = Math.round(Math.max(_minColumnWidth, width) / _cw * 10) / 10
+        _customWidths = widths
+    }
+
+    function _resetColumnWidth(key) {
+        const widths = Object.assign({}, _customWidths)
+        delete widths[key]
+        _customWidths = widths
+        _saveColumnWidths()
+    }
+
+    function _saveColumnWidths() {
+        tableState.columnWidths = JSON.stringify(_customWidths)
+    }
+
+    function _loadColumnWidths() {
+        try {
+            const widths = JSON.parse(tableState.columnWidths)
+            _customWidths = (widths && typeof widths === "object") ? widths : {}
+        } catch (error) {
+            _customWidths = {}
+        }
+    }
 
     function _tag(key) {
         for (let i = 0; i < _tags.length; i++) {
@@ -91,13 +139,9 @@ Item {
         return seconds > 0 ? new Date(seconds * 1000).toLocaleString(Qt.locale(), "dd.MM.yyyy HH:mm") : ""
     }
 
-    /// Keeps the rows on screen in step with the server without rebuilding them, so a cell keeps its focus
+    /// Keeps the rows on screen in step with the server without rebuilding them, so a cell keeps its focus. A cell
+    /// being typed in keeps its text: it stops following its value while it has the keyboard.
     function _sync() {
-        if (_editingRow !== "") {
-            _syncPending = true
-            return
-        }
-        _syncPending = false
         const rows = _table.rows || []
         const ids = rows.map(row => row.rowId)
         for (let i = rowModel.count - 1; i >= 0; i--) {
@@ -130,13 +174,11 @@ Item {
             _editingRow = rowId
         } else if (_editingRow === rowId) {
             _editingRow = ""
-            if (_syncPending) {
-                Qt.callLater(_sync)
-            }
         }
     }
 
     Component.onCompleted: {
+        _loadColumnWidths()
         _sync()
         RoomManager.refreshTable()
     }
@@ -150,6 +192,86 @@ Item {
 
     ListModel { id: rowModel }
 
+    Settings {
+        id:         tableState
+        category:   "RoomTable"
+        /// JSON of _customWidths
+        property string columnWidths: ""
+    }
+
+    // A click beside the inputs ends the typing, so what was typed is saved and the cell shows it as stored
+    MouseArea {
+        anchors.fill:   parent
+        onClicked:      root.forceActiveFocus()
+    }
+
+    // Edge of a column title: dragging it sets the column's width, a double click gives back the usual one
+    component ColumnGrip: MouseArea {
+        id: grip
+
+        property string columnKey
+        property real   columnWidth
+
+        property real   _pressX:        0
+        property real   _pressWidth:    0
+
+        anchors.top:            parent.top
+        anchors.bottom:         parent.bottom
+        anchors.right:          parent.right
+        anchors.rightMargin:    -width / 2
+        width:                  root._cw * 1.4
+        hoverEnabled:           true
+        preventStealing:        true
+        cursorShape:            Qt.SplitHCursor
+
+        // Measured against the page: the grip itself moves with the edge it drags
+        onPressed: (mouse) => {
+            _pressX = mapToItem(root, mouse.x, 0).x
+            _pressWidth = columnWidth
+        }
+        onPositionChanged: (mouse) => {
+            if (pressed) {
+                root._setColumnWidth(columnKey, _pressWidth + mapToItem(root, mouse.x, 0).x - _pressX)
+            }
+        }
+        onReleased:         root._saveColumnWidths()
+        onDoubleClicked:    root._resetColumnWidth(columnKey)
+
+        Rectangle {
+            anchors.horizontalCenter:   parent.horizontalCenter
+            anchors.verticalCenter:     parent.verticalCenter
+            width:                      grip.containsMouse || grip.pressed ? 2 : 1
+            height:                     parent.height * 0.55
+            color:                      grip.containsMouse || grip.pressed ? qgcPal.buttonHighlight : root._cardBorder
+        }
+    }
+
+    // Column title with its grip
+    component HeaderCell: Item {
+        property alias  text:       headerLabel.text
+        property string columnKey
+
+        height: root._headerHeight
+
+        QGCLabel {
+            id:                 headerLabel
+            anchors.fill:       parent
+            leftPadding:        root._cw * 0.8
+            rightPadding:       root._cw * 0.8
+            verticalAlignment:  Text.AlignVCenter
+            wrapMode:           Text.WordWrap
+            maximumLineCount:   2
+            elide:              Text.ElideRight
+            color:              qgcPal.colorGrey
+            font.weight:        Font.Bold
+        }
+
+        ColumnGrip {
+            columnKey:      parent.columnKey
+            columnWidth:    parent.width
+        }
+    }
+
     // A cell: text that turns into an input on click when the table may be edited. Dates are shown as dd.mm.yyyy
     // and kept as yyyy-mm-dd; a date that cannot be read puts the old value back.
     component TableCell: Item {
@@ -162,6 +284,20 @@ Item {
         property color  focusColor
         signal committed(string newValue)
         signal editing(bool active)
+
+        /// Stores what is typed. @p finished: the typing is over, so a date that cannot be read is put back.
+        function save(finished) {
+            const parsed = parse(field.text)
+            if (parsed === null) {
+                if (finished) {
+                    field.text = display(value)
+                }
+                return
+            }
+            if (parsed !== value) {
+                committed(parsed)
+            }
+        }
 
         function display(text) {
             if (!isDate) {
@@ -234,21 +370,42 @@ Item {
 
             HoverHandler { id: fieldHover }
 
-            onActiveFocusChanged: cell.editing(activeFocus)
-            onEditingFinished: {
-                const parsed = cell.parse(text)
-                if (parsed === null) {
+            // While typing the text is the user's: a refresh of the table must not replace it. Losing the keyboard
+            // saves it whichever comes first, this or editingFinished, then the cell follows the stored value again.
+            onActiveFocusChanged: {
+                if (activeFocus) {
                     text = cell.display(cell.value)
-                    return
+                } else {
+                    saveTimer.stop()
+                    cell.save(true)
+                    text = Qt.binding(function () { return cell.display(cell.value) })
                 }
-                if (parsed !== cell.value) {
-                    cell.committed(parsed)
+                cell.editing(activeFocus)
+            }
+            onTextEdited: saveTimer.restart()
+            onEditingFinished: {
+                saveTimer.stop()
+                cell.save(true)
+                if (activeFocus) {
+                    // Enter: the date is written out as stored
+                    text = cell.display(cell.value)
                 }
-                text = Qt.binding(function () { return cell.display(cell.value) })
             }
             Keys.onEscapePressed: {
-                text = Qt.binding(function () { return cell.display(cell.value) })
+                saveTimer.stop()
+                text = cell.display(cell.value)
                 focus = false
+            }
+        }
+
+        Timer {
+            id:         saveTimer
+            interval:   1000
+            // A date only once its year is whole, so 1.12.20 on the way to 1.12.2026 is not stored
+            onTriggered: {
+                if (!cell.isDate || /\d{4}/.test(field.text)) {
+                    cell.save(false)
+                }
             }
         }
     }
@@ -293,7 +450,10 @@ Item {
                         id:             chipMouse
                         anchors.fill:   parent
                         hoverEnabled:   true
-                        onClicked:      root._toggleFilter(chip.modelData.key)
+                        onClicked: {
+                            root.forceActiveFocus()
+                            root._toggleFilter(chip.modelData.key)
+                        }
                     }
                 }
             }
@@ -342,214 +502,230 @@ Item {
             border.color:       root._cardBorder
             clip:               true
 
-            QGCFlickable {
-                id:                 tableFlick
+            Item {
+                id:                 tableArea
                 anchors.fill:       parent
                 anchors.margins:    _lh * 0.4
-                contentWidth:       tableColumn.width
-                contentHeight:      tableColumn.height
-                flickableDirection: Flickable.AutoFlickIfNeeded
                 visible:            root._table.loaded === true && root._table.supported === true && root._table.canView === true
 
-                Column {
-                    id:     tableColumn
-                    width:  Math.max(tableFlick.width, root._fixedWidth + root._notesMinWidth)
+                // Titles stay on top while the rows scroll down, and move sideways with them
+                Item {
+                    id:             tableHeader
+                    anchors.left:   parent.left
+                    anchors.right:  parent.right
+                    anchors.top:    parent.top
+                    height:         root._headerHeight
+                    clip:           true
 
-                    // Header; long titles take two lines
                     Row {
-                        height: _lh * 2.6
+                        x:      -tableFlick.contentX
+                        height: parent.height
 
                         Repeater {
                             model: root._columns
 
-                            QGCLabel {
+                            HeaderCell {
                                 required property var modelData
-                                width:              modelData.width > 0 ? modelData.width : tableColumn.width - root._fixedWidth
-                                height:             parent.height
-                                leftPadding:        _cw * 0.8
-                                rightPadding:       _cw * 0.4
-                                verticalAlignment:  Text.AlignVCenter
-                                text:               modelData.title
-                                wrapMode:           Text.WordWrap
-                                maximumLineCount:   2
-                                elide:              Text.ElideRight
-                                color:              qgcPal.colorGrey
-                                font.weight:        Font.Bold
+                                width:      root._columnWidth(modelData)
+                                text:       modelData.title
+                                columnKey:  modelData.key
                             }
                         }
-                        QGCLabel {
-                            width:              root._tagWidth
-                            height:             parent.height
-                            leftPadding:        _cw * 0.8
-                            verticalAlignment:  Text.AlignVCenter
-                            text:               qsTr("Tag")
-                            color:              qgcPal.colorGrey
-                            font.weight:        Font.Bold
+                        HeaderCell {
+                            width:      root._tagWidth
+                            text:       qsTr("Tag")
+                            columnKey:  "tag"
                         }
                     }
+                }
 
-                    Rectangle {
-                        width:  tableColumn.width
-                        height: 1
-                        color:  root._cardBorder
+                Rectangle {
+                    id:             headerLine
+                    anchors.left:   parent.left
+                    anchors.right:  parent.right
+                    anchors.top:    tableHeader.bottom
+                    height:         1
+                    color:          root._cardBorder
+                }
+
+                QGCFlickable {
+                    id:                 tableFlick
+                    anchors.left:       parent.left
+                    anchors.right:      parent.right
+                    anchors.top:        headerLine.bottom
+                    anchors.bottom:     parent.bottom
+                    contentWidth:       root._tableWidth
+                    contentHeight:      tableColumn.height
+                    flickableDirection: Flickable.AutoFlickIfNeeded
+
+                    // A click between or below the rows ends the typing, as beside the table
+                    MouseArea {
+                        width:      Math.max(tableFlick.width, tableFlick.contentWidth)
+                        height:     Math.max(tableFlick.height, tableFlick.contentHeight)
+                        onClicked:  tableFlick.forceActiveFocus()
                     }
 
-                    Repeater {
-                        model: rowModel
+                    Column {
+                        id:     tableColumn
+                        width:  root._tableWidth
 
-                        Rectangle {
-                            id:         rowItem
-                            width:      tableColumn.width
-                            height:     visible ? root._rowHeight : 0
-                            visible:    root._shown(model.tag)
-                            color:      rowHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : (index % 2 ? Qt.rgba(1, 1, 1, 0.025) : "transparent")
+                        Repeater {
+                            model: rowModel
 
-                            required property int index
-                            required property var model
+                            Rectangle {
+                                id:         rowItem
+                                width:      tableColumn.width
+                                height:     visible ? root._rowHeight : 0
+                                visible:    root._shown(model.tag)
+                                color:      rowHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : (index % 2 ? Qt.rgba(1, 1, 1, 0.025) : "transparent")
 
-                            readonly property var _tagInfo: root._tag(model.tag)
+                                required property int index
+                                required property var model
 
-                            HoverHandler { id: rowHover }
+                                readonly property var _tagInfo: root._tag(model.tag)
 
-                            ToolTip.visible:    rowHover.hovered && model.updatedBy !== "" && root._editingRow === ""
-                            ToolTip.delay:      1200
-                            ToolTip.text:       qsTr("Changed by %1, %2").arg(model.updatedBy).arg(root._time(model.updatedAt))
+                                HoverHandler { id: rowHover }
 
-                            Row {
-                                anchors.fill: parent
+                                ToolTip.visible:    rowHover.hovered && model.updatedBy !== "" && root._editingRow === ""
+                                ToolTip.delay:      1200
+                                ToolTip.text:       qsTr("Changed by %1, %2").arg(model.updatedBy).arg(root._time(model.updatedAt))
 
-                                Repeater {
-                                    model: root._columns
+                                Row {
+                                    anchors.fill: parent
 
-                                    TableCell {
-                                        required property var modelData
-                                        width:      modelData.width > 0 ? modelData.width : tableColumn.width - root._fixedWidth
-                                        height:     rowItem.height
-                                        value:      rowItem.model[modelData.key] ?? ""
-                                        editable:   root._canEdit
-                                        isDate:     modelData.date
-                                        textColor:  qgcPal.text
-                                        focusColor: qgcPal.buttonHighlight
-                                        onEditing: (active) => root._setEditing(rowItem.model.rowId, active)
-                                        onCommitted: (newValue) => {
-                                            const values = {}
-                                            values[modelData.key] = newValue
-                                            RoomManager.updateTableRow(rowItem.model.rowId, values)
-                                        }
-                                    }
-                                }
+                                    Repeater {
+                                        model: root._columns
 
-                                // Tag: a coloured pill; a click picks another one
-                                Item {
-                                    width:  root._tagWidth
-                                    height: rowItem.height
-
-                                    Rectangle {
-                                        anchors.left:           parent.left
-                                        anchors.leftMargin:     _cw * 0.6
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        height:                 _lh * 1.5
-                                        width:                  Math.min(parent.width - _cw * 1.2, tagLabel.implicitWidth + _cw * 2.4)
-                                        radius:                 height / 2
-                                        color:                  rowItem._tagInfo ? Qt.rgba(tagColor.r, tagColor.g, tagColor.b, 0.22) : "transparent"
-                                        border.color:           rowItem._tagInfo ? tagColor : (root._canEdit ? root._cardBorder : "transparent")
-
-                                        readonly property color tagColor: rowItem._tagInfo ? rowItem._tagInfo.color : "transparent"
-
-                                        QGCLabel {
-                                            id:                 tagLabel
-                                            anchors.centerIn:   parent
-                                            text:               rowItem._tagInfo ? rowItem._tagInfo.label : (root._canEdit ? qsTr("Set tag") : "")
-                                            color:              rowItem._tagInfo ? qgcPal.text : qgcPal.colorGrey
-                                            font.pointSize:     ScreenTools.smallFontPointSize
-                                            font.weight:        rowItem._tagInfo ? Font.Bold : Font.Normal
-                                        }
-                                        MouseArea {
-                                            anchors.fill:   parent
-                                            enabled:        root._canEdit
-                                            cursorShape:    Qt.PointingHandCursor
-                                            onClicked:      tagMenu.popup()
+                                        TableCell {
+                                            required property var modelData
+                                            width:      root._columnWidth(modelData)
+                                            height:     rowItem.height
+                                            value:      rowItem.model[modelData.key] ?? ""
+                                            editable:   root._canEdit
+                                            isDate:     modelData.date
+                                            textColor:  qgcPal.text
+                                            focusColor: qgcPal.buttonHighlight
+                                            onEditing: (active) => root._setEditing(rowItem.model.rowId, active)
+                                            onCommitted: (newValue) => {
+                                                const values = {}
+                                                values[modelData.key] = newValue
+                                                RoomManager.updateTableRow(rowItem.model.rowId, values)
+                                            }
                                         }
                                     }
 
-                                    QGCMenu {
-                                        id: tagMenu
+                                    // Tag: a coloured pill; a click picks another one
+                                    Item {
+                                        width:  root._tagWidth
+                                        height: rowItem.height
 
-                                        function pick(key) {
-                                            if (rowItem.model.tag !== key) {
-                                                RoomManager.updateTableRow(rowItem.model.rowId, { tag: key })
+                                        Rectangle {
+                                            anchors.left:           parent.left
+                                            anchors.leftMargin:     _cw * 0.6
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            height:                 _lh * 1.5
+                                            width:                  Math.min(parent.width - _cw * 1.2, tagLabel.implicitWidth + _cw * 2.4)
+                                            radius:                 height / 2
+                                            color:                  rowItem._tagInfo ? Qt.rgba(tagColor.r, tagColor.g, tagColor.b, 0.22) : "transparent"
+                                            border.color:           rowItem._tagInfo ? tagColor : (root._canEdit ? root._cardBorder : "transparent")
+
+                                            readonly property color tagColor: rowItem._tagInfo ? rowItem._tagInfo.color : "transparent"
+
+                                            QGCLabel {
+                                                id:                 tagLabel
+                                                anchors.centerIn:   parent
+                                                text:               rowItem._tagInfo ? rowItem._tagInfo.label : (root._canEdit ? qsTr("Set tag") : "")
+                                                color:              rowItem._tagInfo ? qgcPal.text : qgcPal.colorGrey
+                                                font.pointSize:     ScreenTools.smallFontPointSize
+                                                font.weight:        rowItem._tagInfo ? Font.Bold : Font.Normal
+                                            }
+                                            MouseArea {
+                                                anchors.fill:   parent
+                                                enabled:        root._canEdit
+                                                cursorShape:    Qt.PointingHandCursor
+                                                onClicked:      tagMenu.popup()
                                             }
                                         }
 
-                                        QGCMenuItem { text: root._tags[0].label; onTriggered: tagMenu.pick(root._tags[0].key) }
-                                        QGCMenuItem { text: root._tags[1].label; onTriggered: tagMenu.pick(root._tags[1].key) }
-                                        QGCMenuItem { text: root._tags[2].label; onTriggered: tagMenu.pick(root._tags[2].key) }
-                                        QGCMenuItem { text: root._tags[3].label; onTriggered: tagMenu.pick(root._tags[3].key) }
-                                        QGCMenuSeparator { }
-                                        QGCMenuItem {
-                                            text:           qsTr("No tag")
-                                            enabled:        rowItem.model.tag !== ""
-                                            onTriggered:    RoomManager.updateTableRow(rowItem.model.rowId, { tag: "" })
+                                        QGCMenu {
+                                            id: tagMenu
+
+                                            function pick(key) {
+                                                if (rowItem.model.tag !== key) {
+                                                    RoomManager.updateTableRow(rowItem.model.rowId, { tag: key })
+                                                }
+                                            }
+
+                                            QGCMenuItem { text: root._tags[0].label; onTriggered: tagMenu.pick(root._tags[0].key) }
+                                            QGCMenuItem { text: root._tags[1].label; onTriggered: tagMenu.pick(root._tags[1].key) }
+                                            QGCMenuItem { text: root._tags[2].label; onTriggered: tagMenu.pick(root._tags[2].key) }
+                                            QGCMenuItem { text: root._tags[3].label; onTriggered: tagMenu.pick(root._tags[3].key) }
+                                            QGCMenuSeparator { }
+                                            QGCMenuItem {
+                                                text:           qsTr("No tag")
+                                                enabled:        rowItem.model.tag !== ""
+                                                onTriggered:    RoomManager.updateTableRow(rowItem.model.rowId, { tag: "" })
+                                            }
+                                        }
+                                    }
+
+                                    // Delete, after a question
+                                    Item {
+                                        width:  root._deleteWidth
+                                        height: rowItem.height
+
+                                        QGCColoredImage {
+                                            anchors.centerIn:   parent
+                                            width:              _lh * 0.9
+                                            height:             width
+                                            sourceSize.height:  height
+                                            source:             "/res/TrashDelete.svg"
+                                            color:              deleteMouse.containsMouse ? qgcPal.colorRed : qgcPal.colorGrey
+                                            visible:            root._canEdit && (rowHover.hovered || deleteMouse.containsMouse)
+                                        }
+                                        MouseArea {
+                                            id:             deleteMouse
+                                            anchors.fill:   parent
+                                            enabled:        root._canEdit
+                                            hoverEnabled:   true
+                                            onClicked: {
+                                                const rowId = rowItem.model.rowId
+                                                const name = rowItem.model.droneName !== "" ? rowItem.model.droneName : qsTr("without a name")
+                                                QGroundControl.showMessageDialog(
+                                                    root,
+                                                    qsTr("Delete Row"),
+                                                    qsTr("Delete the row of drone \"%1\"? Everyone in the room loses it.").arg(name),
+                                                    Dialog.Ok | Dialog.Cancel,
+                                                    function () { RoomManager.deleteTableRow(rowId) })
+                                            }
                                         }
                                     }
                                 }
 
-                                // Delete, after a question
-                                Item {
-                                    width:  root._deleteWidth
-                                    height: rowItem.height
-
-                                    QGCColoredImage {
-                                        anchors.centerIn:   parent
-                                        width:              _lh * 0.9
-                                        height:             width
-                                        sourceSize.height:  height
-                                        source:             "/res/TrashDelete.svg"
-                                        color:              deleteMouse.containsMouse ? qgcPal.colorRed : qgcPal.colorGrey
-                                        visible:            root._canEdit && (rowHover.hovered || deleteMouse.containsMouse)
-                                    }
-                                    MouseArea {
-                                        id:             deleteMouse
-                                        anchors.fill:   parent
-                                        enabled:        root._canEdit
-                                        hoverEnabled:   true
-                                        onClicked: {
-                                            const rowId = rowItem.model.rowId
-                                            const name = rowItem.model.droneName !== "" ? rowItem.model.droneName : qsTr("without a name")
-                                            QGroundControl.showMessageDialog(
-                                                root,
-                                                qsTr("Delete Row"),
-                                                qsTr("Delete the row of drone \"%1\"? Everyone in the room loses it.").arg(name),
-                                                Dialog.Ok | Dialog.Cancel,
-                                                function () { RoomManager.deleteTableRow(rowId) })
-                                        }
-                                    }
+                                Rectangle {
+                                    anchors.left:   parent.left
+                                    anchors.right:  parent.right
+                                    anchors.bottom: parent.bottom
+                                    height:         1
+                                    color:          Qt.rgba(1, 1, 1, 0.05)
                                 }
-                            }
-
-                            Rectangle {
-                                anchors.left:   parent.left
-                                anchors.right:  parent.right
-                                anchors.bottom: parent.bottom
-                                height:         1
-                                color:          Qt.rgba(1, 1, 1, 0.05)
                             }
                         }
-                    }
 
-                    QGCLabel {
-                        width:                  tableFlick.width
-                        topPadding:             _lh
-                        horizontalAlignment:    Text.AlignHCenter
-                        wrapMode:               Text.WordWrap
-                        color:                  qgcPal.colorGrey
-                        visible:                { void root._revision; return rowModel.count === 0 || root._shownCount() === 0 }
-                        text: {
-                            void root._revision
-                            if (rowModel.count === 0) {
-                                return root._canEdit ? qsTr("No rows yet. \"Add row\" starts the table.") : qsTr("The table is empty.")
+                        QGCLabel {
+                            width:                  tableFlick.width
+                            topPadding:             _lh
+                            horizontalAlignment:    Text.AlignHCenter
+                            wrapMode:               Text.WordWrap
+                            color:                  qgcPal.colorGrey
+                            visible:                { void root._revision; return rowModel.count === 0 || root._shownCount() === 0 }
+                            text: {
+                                void root._revision
+                                if (rowModel.count === 0) {
+                                    return root._canEdit ? qsTr("No rows yet. \"Add row\" starts the table.") : qsTr("The table is empty.")
+                                }
+                                return qsTr("No rows with these tags.")
                             }
-                            return qsTr("No rows with these tags.")
                         }
                     }
                 }
@@ -559,7 +735,7 @@ Item {
             QGCLabel {
                 anchors.centerIn:       parent
                 width:                  Math.min(parent.width - _lh * 4, _cw * 70)
-                visible:                !tableFlick.visible
+                visible:                !tableArea.visible
                 horizontalAlignment:    Text.AlignHCenter
                 wrapMode:               Text.WordWrap
                 color:                  qgcPal.colorGrey
