@@ -23791,6 +23791,16 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <source>Add Function</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1"/>
+        <source>On disarm: PWM to 1000, GPIO to 0</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1"/>
+        <source>On arm: back to the value before the disarm</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>VehicleRotationCal</name>

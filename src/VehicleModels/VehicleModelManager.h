@@ -22,9 +22,13 @@ Q_DECLARE_LOGGING_CATEGORY(VehicleModelManagerLog)
 /// or relay outputs. Models are plain maps so the settings page can edit a copy and save it back whole:
 ///
 ///     { name, room, cameras: [{ type, name, ip, user, password, mainUrl, secondaryUrl, audio }],
-///             buttons: [{ name, functions: [{ channel, kind: "pwm"|"gpio", value }] }],
+///             buttons: [{ name, mode, resetOnDisarm, restoreOnArm, functions: [{ channel, kind: "pwm"|"gpio", value }] }],
 ///             motorTelemetry: { enabled, leftEsc, rightEsc, showTemperature, tempWarn, tempCrit, currentWarn, currentCrit },
 ///             battery: { enabled, emptyVoltage, fullVoltage } }
+///
+/// resetOnDisarm: when the vehicle disarms, the button's PWM outputs go to 1000 and its relays to 0, and the button
+/// shows that (off, or the value of 1000 of a several-value button). restoreOnArm: when it arms again, a switch or
+/// several-value button goes back to what it had before the disarm, unless it was used meanwhile.
 ///
 /// battery, when enabled, sets the charge shown on the main screen from the voltage (empty = 0 %, full = 100 %) in
 /// place of the values entered in the battery menu.
@@ -165,6 +169,7 @@ private slots:
     void _activeJoystickChanged(Joystick *joystick);
     void _joystickModelButton(int buttonIndex, bool down);
     void _servoOutputsChanged(const QVector<int> &values);
+    void _armedChanged(bool armed);
 
 private:
     int _indexOf(const QString &name, const QString &room) const;
@@ -178,6 +183,7 @@ private:
     void _beginStreamSwitch();
     void _endStreamSwitch();
     void _sendFunction(const QVariantMap &function, int value);
+    void _restoreButtonsOnArm();
     void _setButtonState(int buttonIndex, bool on, int step);
     void _load();
     bool _save() const;
@@ -202,10 +208,19 @@ private:
     QTimer _switchTimer;                ///< Gives up waiting for the new stream
     QVariantList _buttonSteps;          ///< Per button of the active model: position in "steps" mode, -1 unknown
     QVariantList _buttonStates;         ///< Per button of the active model: switched on
+    struct DisarmedButton {
+        bool on = false;
+        int step = -1;
+    };
+    /// Per restoreOnArm button: what it had when the vehicle disarmed; dropped when the button is used before the arm
+    QHash<int, DisarmedButton> _disarmedButtons;
     QHash<int, qint64> _stepChosenAt;   ///< Per "steps" button: when a value was chosen here (ms since epoch)
 
     /// A reported output this close to a step value counts as that step (microseconds)
     static constexpr int kStepTolerance = 40;
     /// After a value is chosen here the vehicle needs a moment to report it; older reports are ignored meanwhile
     static constexpr int kStepReportDelayMs = 1500;
+    /// What the outputs of a resetOnDisarm button go to when the vehicle disarms
+    static constexpr int kDisarmPwmValue = 1000;
+    static constexpr int kDisarmRelayValue = 0;
 };

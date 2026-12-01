@@ -763,6 +763,24 @@ Rectangle {
                             }
                         }
 
+                        QGCCheckBox {
+                            text:       qsTr("On disarm: PWM to 1000, GPIO to 0")
+                            checked:    buttonGroup.modelData.resetOnDisarm === true
+                            onClicked: {
+                                buttonGroup.button.resetOnDisarm = checked
+                                root._refresh()
+                            }
+                        }
+
+                        // Not for a hold button: nothing is held after the arm
+                        QGCCheckBox {
+                            Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 3
+                            text:               qsTr("On arm: back to the value before the disarm")
+                            visible:            buttonGroup.modelData.resetOnDisarm === true && buttonGroup.modelData.mode !== "momentary"
+                            checked:            buttonGroup.modelData.restoreOnArm === true
+                            onClicked:          buttonGroup.button.restoreOnArm = checked
+                        }
+
                         QGCLabel {
                             Layout.fillWidth:   true
                             wrapMode:           Text.WordWrap

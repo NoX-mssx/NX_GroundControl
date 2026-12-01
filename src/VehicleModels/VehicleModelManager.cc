@@ -25,6 +25,8 @@
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
 
+#include <utility>
+
 QGC_LOGGING_CATEGORY(VehicleModelManagerLog, "VehicleModels.VehicleModelManager")
 
 namespace {
@@ -209,6 +211,8 @@ QVariantMap modelFromExchange(const QJsonObject &exchange)
         buttons.append(QVariantMap{
             {QStringLiteral("name"), button.value(QLatin1String("name")).toString()},
             {QStringLiteral("mode"), buttonMode(button.toVariantMap())},
+            {QStringLiteral("resetOnDisarm"), button.value(QLatin1String("resetOnDisarm")).toBool()},
+            {QStringLiteral("restoreOnArm"), button.value(QLatin1String("restoreOnArm")).toBool()},
             {QStringLiteral("functions"), functions},
         });
     }
@@ -282,6 +286,8 @@ QJsonObject modelToExchange(const QVariantMap &model)
         buttons.append(QJsonObject{
             {QStringLiteral("name"), button.value(QStringLiteral("name")).toString()},
             {QStringLiteral("mode"), buttonMode(button)},
+            {QStringLiteral("resetOnDisarm"), button.value(QStringLiteral("resetOnDisarm")).toBool()},
+            {QStringLiteral("restoreOnArm"), button.value(QStringLiteral("restoreOnArm")).toBool()},
             {QStringLiteral("functionsArray"), functions},
         });
     }
@@ -370,14 +376,17 @@ void VehicleModelManager::_activeVehicleChanged(Vehicle *vehicle)
     if (_activeVehicle) {
         (void) disconnect(_activeVehicle->vehicleLinkManager(), nullptr, this, nullptr);
         (void) disconnect(_activeVehicle, &Vehicle::servoOutputsChanged, this, &VehicleModelManager::_servoOutputsChanged);
+        (void) disconnect(_activeVehicle, &Vehicle::armedChanged, this, &VehicleModelManager::_armedChanged);
     }
 
     _activeVehicle = vehicle;
+    _disarmedButtons.clear();
     if (_activeVehicle) {
         (void) connect(_activeVehicle->vehicleLinkManager(), &VehicleLinkManager::primaryLinkChanged,
                        this, &VehicleModelManager::_updateActiveModel);
         // A button with several values shows the one the vehicle has on its output (e.g. 1500 after start)
         (void) connect(_activeVehicle, &Vehicle::servoOutputsChanged, this, &VehicleModelManager::_servoOutputsChanged);
+        (void) connect(_activeVehicle, &Vehicle::armedChanged, this, &VehicleModelManager::_armedChanged);
     }
 
     _updateActiveModel();
@@ -403,6 +412,7 @@ void VehicleModelManager::_updateActiveModel()
     _buttonStates.clear();
     _buttonSteps.clear();
     _stepChosenAt.clear();
+    _disarmedButtons.clear();
     emit activeModelChanged();
     emit buttonStatesChanged();
     // A radio switch picking a several-value button's value applies its position to the new vehicle
@@ -730,6 +740,8 @@ void VehicleModelManager::toggleButton(int buttonIndex)
     if (mode == QLatin1String("momentary")) {
         return;     // driven by pressButton()/releaseButton()
     }
+    // Used while disarmed: the arm keeps this choice
+    _disarmedButtons.remove(buttonIndex);
 
     const QVariantList functions = button.value(QStringLiteral("functions")).toList();
 
@@ -766,6 +778,7 @@ void VehicleModelManager::selectStep(int buttonIndex, int step)
     if ((buttonMode(button) != QLatin1String("steps")) || (step < 0) || (step >= buttonStepCount(button))) {
         return;
     }
+    _disarmedButtons.remove(buttonIndex);
     const QVariantList functions = button.value(QStringLiteral("functions")).toList();
     for (const QVariant &functionVar : functions) {
         const QVariantMap function = functionVar.toMap();
@@ -827,6 +840,79 @@ void VehicleModelManager::_servoOutputsChanged(const QVector<int> &values)
     }
     if (changed) {
         emit buttonStatesChanged();
+    }
+}
+
+void VehicleModelManager::_armedChanged(bool armed)
+{
+    if (!_activeVehicle) {
+        return;
+    }
+    if (armed) {
+        _restoreButtonsOnArm();
+        return;
+    }
+    const QVariantList buttons = _activeModel.value(QStringLiteral("buttons")).toList();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (int buttonIndex = 0; buttonIndex < buttons.count(); buttonIndex++) {
+        const QVariantMap button = buttons.at(buttonIndex).toMap();
+        if (!button.value(QStringLiteral("resetOnDisarm")).toBool()) {
+            continue;
+        }
+        if (button.value(QStringLiteral("restoreOnArm")).toBool() && (buttonMode(button) != QLatin1String("momentary"))) {
+            DisarmedButton before;
+            before.on = (buttonIndex < _buttonStates.count()) && _buttonStates.at(buttonIndex).toBool();
+            before.step = (buttonIndex < _buttonSteps.count()) ? _buttonSteps.at(buttonIndex).toInt() : -1;
+            _disarmedButtons.insert(buttonIndex, before);
+        }
+        // A several-value button lights its value of 1000, if it has one
+        int step = -1;
+        const QVariantList functions = button.value(QStringLiteral("functions")).toList();
+        for (const QVariant &functionVar : functions) {
+            const QVariantMap function = functionVar.toMap();
+            const bool gpio = function.value(QStringLiteral("kind")).toString() == QLatin1String("gpio");
+            _sendFunction(function, gpio ? kDisarmRelayValue : kDisarmPwmValue);
+            if (!gpio && (step < 0)) {
+                step = static_cast<int>(functionSteps(function).indexOf(kDisarmPwmValue));
+            }
+        }
+        if (buttonMode(button) == QLatin1String("steps")) {
+            // The output report that follows shows the new value; until then the vehicle may still report the old one
+            _stepChosenAt[buttonIndex] = now;
+            _setButtonState(buttonIndex, step > 0, step);
+        } else {
+            _setButtonState(buttonIndex, false, 0);
+        }
+    }
+}
+
+void VehicleModelManager::_restoreButtonsOnArm()
+{
+    const QHash<int, DisarmedButton> disarmed = std::exchange(_disarmedButtons, {});
+    const QVariantList buttons = _activeModel.value(QStringLiteral("buttons")).toList();
+    for (auto it = disarmed.cbegin(); it != disarmed.cend(); ++it) {
+        const int buttonIndex = it.key();
+        if (buttonIndex >= buttons.count()) {
+            continue;
+        }
+        const QVariantMap button = buttons.at(buttonIndex).toMap();
+        if (buttonMode(button) == QLatin1String("steps")) {
+            // A value the vehicle never reported is not known, so nothing is sent
+            if (it->step >= 0) {
+                selectStep(buttonIndex, it->step);
+            }
+            continue;
+        }
+        const QVariantList functions = button.value(QStringLiteral("functions")).toList();
+        for (const QVariant &functionVar : functions) {
+            const QVariantMap function = functionVar.toMap();
+            if (it->on) {
+                _sendFunction(function, function.value(QStringLiteral("value")).toInt());
+            } else if (functionSendsOff(function)) {
+                _sendFunction(function, functionOffValue(function));
+            }
+        }
+        _setButtonState(buttonIndex, it->on, 0);
     }
 }
 
