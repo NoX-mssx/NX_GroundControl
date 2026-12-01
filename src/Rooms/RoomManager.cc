@@ -8,6 +8,7 @@
 #include "SecretProtector.h"
 #include "TCPLink.h"
 #include "UDPLink.h"
+#include "RoomTablePdf.h"
 #include "RoomVideoSettings.h"
 #include "VehicleModelManager.h"
 #include "WireGuardTunnel.h"
@@ -1599,6 +1600,17 @@ void RoomManager::setMemberTableAccess(const QString &deviceId, bool view, bool 
 {
     _roomRequest(QStringLiteral("PUT"), QStringLiteral("/members/%1/table").arg(deviceId),
                  QJsonObject{{QStringLiteral("view"), view || edit}, {QStringLiteral("edit"), edit}});
+}
+
+QString RoomManager::exportTablePdf(const QString &from, const QString &to, const QString &filePath) const
+{
+    const QDate fromDate = QDate::fromString(from, Qt::ISODate);
+    const QDate toDate = QDate::fromString(to, Qt::ISODate);
+    if (!fromDate.isValid() || !toDate.isValid() || (fromDate > toDate) || filePath.isEmpty()) {
+        return tr("The period of the table is not valid.");
+    }
+    return RoomTablePdf::write(filePath, _table.value(QStringLiteral("rows")).toList(),
+                               currentRoomInfo().value(QStringLiteral("name")).toString(), fromDate, toDate);
 }
 
 void RoomManager::refreshRadio()

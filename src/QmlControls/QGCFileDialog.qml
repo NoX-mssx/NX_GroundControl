@@ -20,6 +20,8 @@ Item {
     /// NX: when set, the dialog opens in the folder a file was last loaded from or saved to under this key,
     /// instead of the fixed folder (as long as that folder still exists)
     property string rememberFolderKey: ""
+    /// NX: name offered in the save dialog, e.g. one that tells the file's contents; empty: none
+    property string fileName: ""
 
     signal acceptedForLoad(string file)
     signal acceptedForSave(string file)
@@ -81,6 +83,9 @@ Item {
         } else {
             fullFileDialog.fileMode = FileDialog.SaveFile
             fullFileDialog.currentFolder = QGCFileDialogController.localFileToUrl(_startFolder())
+            if (fileName !== "") {
+                fullFileDialog.selectedFile = QGCFileDialogController.localFileToUrl(_startFolder() + "/" + fileName)
+            }
             fullFileDialog.open()
         }
     }

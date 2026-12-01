@@ -10,6 +10,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         RoomRadio.h
         RoomScope.cc
         RoomScope.h
+        RoomTablePdf.cc
+        RoomTablePdf.h
         RoomVideoSettings.cc
         RoomVideoSettings.h
 )

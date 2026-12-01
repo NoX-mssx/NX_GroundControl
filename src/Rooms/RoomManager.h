@@ -183,6 +183,9 @@ public:
     Q_INVOKABLE void deleteTableRow(const QString &rowId);
     /// Admin: what an operator may do with the table; edit includes view
     Q_INVOKABLE void setMemberTableAccess(const QString &deviceId, bool view, bool edit);
+    /// Writes the rows dated from @p from to @p to (yyyy-mm-dd, both included) to a PDF file;
+    /// empty on success, otherwise why it failed
+    Q_INVOKABLE QString exportTablePdf(const QString &from, const QString &to, const QString &filePath) const;
 
     // Operator
     Q_INVOKABLE void connectBoard(const QString &boardId);

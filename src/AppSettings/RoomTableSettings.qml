@@ -78,6 +78,9 @@ Item {
     /// When "Add row" was pressed: the row that appears soon after is scrolled to and its drone name gets the keyboard
     property real   _addedAt:       0
     property var    _idsBeforeAdd:  []
+    /// Period of the PDF being saved (yyyy-mm-dd), while the file dialog is open
+    property string _exportFrom:    ""
+    property string _exportTo:      ""
 
     function _customWidth(key, usual) {
         const chars = _customWidths[key]
@@ -222,6 +225,84 @@ Item {
             }
         }
         return count
+    }
+
+    /// dd.mm.yyyy of a stored yyyy-mm-dd date; anything else as it is
+    function _displayDate(text) {
+        const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+        return parts ? parts[3] + "." + parts[2] + "." + parts[1] : text
+    }
+
+    /// yyyy-mm-dd of a typed date (d.m.yy, dd.mm.yyyy, with . / or -, or yyyy-mm-dd), "" for an empty text,
+    /// null when it is not a date
+    function _parseDate(text) {
+        const trimmed = text.trim()
+        if (trimmed === "") {
+            return ""
+        }
+        let parts = /^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2}|\d{4})$/.exec(trimmed)
+        let day, month, year
+        if (parts) {
+            day = Number(parts[1]); month = Number(parts[2]); year = Number(parts[3])
+            if (year < 100) {
+                year += 2000
+            }
+        } else {
+            parts = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed)
+            if (!parts) {
+                return null
+            }
+            year = Number(parts[1]); month = Number(parts[2]); day = Number(parts[3])
+        }
+        const date = new Date(year, month - 1, day)
+        if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+            return null
+        }
+        return year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0")
+    }
+
+    /// Rows dated from @p from to @p to (yyyy-mm-dd, both included), as the PDF will hold them
+    function _countInPeriod(from, to) {
+        const rows = _table.rows || []
+        let count = 0
+        for (let i = 0; i < rows.length; i++) {
+            const date = rows[i].date || ""
+            if (date !== "" && date >= from && date <= to) {
+                count++
+            }
+        }
+        return count
+    }
+
+    /// The table's first and last dates, today for a table without dates: what the export offers
+    function _datedSpan() {
+        const rows = _table.rows || []
+        let first = ""
+        let last = ""
+        for (let i = 0; i < rows.length; i++) {
+            const date = rows[i].date || ""
+            if (date !== "") {
+                first = (first === "" || date < first) ? date : first
+                last = date > last ? date : last
+            }
+        }
+        if (first === "") {
+            first = last = Qt.formatDate(new Date(), "yyyy-MM-dd")
+        }
+        return { first: first, last: last }
+    }
+
+    function _openExport() {
+        root.forceActiveFocus()
+        const span = _datedSpan()
+        exportFactory.open({ fromText: _displayDate(span.first), toText: _displayDate(span.last) })
+    }
+
+    function _exportPdf(from, to) {
+        _exportFrom = from
+        _exportTo = to
+        pdfFileDialog.fileName = qsTr("Vehicle table %1 - %2.pdf").arg(_displayDate(from)).arg(_displayDate(to))
+        pdfFileDialog.openForSave()
     }
 
     function _time(seconds) {
@@ -434,38 +515,12 @@ Item {
         }
 
         function display(text) {
-            if (!isDate) {
-                return text
-            }
-            const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
-            return parts ? parts[3] + "." + parts[2] + "." + parts[1] : text
+            return isDate ? root._displayDate(text) : text
         }
 
-        // yyyy-mm-dd, "" for an empty field, null when it is not a date
+        // yyyy-mm-dd for a date, "" for an empty field, null when it is not a date
         function parse(text) {
-            const trimmed = text.trim()
-            if (!isDate || trimmed === "") {
-                return trimmed
-            }
-            let parts = /^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2}|\d{4})$/.exec(trimmed)
-            let day, month, year
-            if (parts) {
-                day = Number(parts[1]); month = Number(parts[2]); year = Number(parts[3])
-                if (year < 100) {
-                    year += 2000
-                }
-            } else {
-                parts = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed)
-                if (!parts) {
-                    return null
-                }
-                year = Number(parts[1]); month = Number(parts[2]); day = Number(parts[3])
-            }
-            const date = new Date(year, month - 1, day)
-            if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-                return null
-            }
-            return year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0")
+            return isDate ? root._parseDate(text) : text.trim()
         }
 
         QGCLabel {
@@ -602,6 +657,12 @@ Item {
                     return root._showAll ? qsTr("%1 rows").arg(rowModel.count)
                                          : qsTr("%1 of %2 rows").arg(root._shownCount()).arg(rowModel.count)
                 }
+            }
+
+            QGCButton {
+                text:       qsTr("Export PDF")
+                visible:    root._table.loaded === true && root._table.canView === true && root._table.supported === true
+                onClicked:  root._openExport()
             }
 
             QGCButton {
@@ -892,4 +953,122 @@ Item {
             }
         }
     }
+
+    QGCPopupDialogFactory {
+        id:                 exportFactory
+        dialogComponent:    exportComponent
+    }
+
+    // Period of the PDF: offered from the table's first to its last date
+    Component {
+        id: exportComponent
+
+        QGCPopupDialog {
+            id:         exportDialog
+            title:      qsTr("Export to PDF")
+            buttons:    Dialog.NoButton
+
+            property string fromText
+            property string toText
+
+            readonly property var       _from:      root._parseDate(fromField.text)
+            readonly property var       _to:        root._parseDate(toField.text)
+            readonly property bool      _valid:     typeof _from === "string" && _from !== "" && typeof _to === "string" && _to !== ""
+            readonly property int       _count:     _valid ? root._countInPeriod(_from, _to) : 0
+            readonly property string    _problem: {
+                if (!_valid) {
+                    return qsTr("Enter both dates as dd.mm.yyyy.")
+                }
+                if (_from > _to) {
+                    return qsTr("The start of the period is after its end.")
+                }
+                return _count === 0 ? qsTr("No rows in this period.") : ""
+            }
+
+            ColumnLayout {
+                spacing: ScreenTools.defaultFontPixelHeight
+
+                QGCLabel {
+                    Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 50
+                    wrapMode:               Text.WordWrap
+                    text:                   qsTr("The rows dated in the period go into the file, oldest first, whatever their tag.")
+                }
+
+                GridLayout {
+                    columns:        2
+                    columnSpacing:  ScreenTools.defaultFontPixelWidth
+                    rowSpacing:     ScreenTools.defaultFontPixelHeight / 2
+
+                    QGCLabel { text: qsTr("From") }
+                    QGCTextField {
+                        id:                     fromField
+                        Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 16
+                        text:                   exportDialog.fromText
+                        placeholderText:        qsTr("dd.mm.yyyy")
+                    }
+
+                    QGCLabel { text: qsTr("To") }
+                    QGCTextField {
+                        id:                     toField
+                        Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 16
+                        text:                   exportDialog.toText
+                        placeholderText:        qsTr("dd.mm.yyyy")
+                    }
+                }
+
+                QGCLabel {
+                    Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 50
+                    wrapMode:               Text.WordWrap
+                    color:                  exportDialog._problem === "" ? qgcPal.text : qgcPal.colorOrange
+                    text:                   exportDialog._problem === "" ? qsTr("%1 rows in the period").arg(exportDialog._count)
+                                                                         : exportDialog._problem
+                }
+
+                RowLayout {
+                    Layout.alignment:   Qt.AlignRight
+                    spacing:            ScreenTools.defaultFontPixelWidth
+
+                    QGCButton {
+                        text:       qsTr("Cancel")
+                        onClicked:  exportDialog.close()
+                    }
+                    QGCButton {
+                        text:               qsTr("Save PDF")
+                        enabled:            exportDialog._problem === ""
+                        backgroundColor:    "#DB6536"
+                        textColor:          "#0B1F1D"
+                        fontWeight:         Font.DemiBold
+                        onClicked: {
+                            const from = exportDialog._from
+                            const to = exportDialog._to
+                            exportDialog.close()
+                            root._exportPdf(from, to)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    QGCFileDialog {
+        id:                 pdfFileDialog
+        title:              qsTr("Export to PDF")
+        folder:             QGroundControl.settingsManager.appSettings.settingsSavePath
+        rememberFolderKey:  "NxRoomTablePdfFolder"
+        nameFilters:        [ qsTr("PDF files (*.pdf)") ]
+        defaultSuffix:      "pdf"
+
+        onAcceptedForSave: (file) => {
+            close()
+            const error = RoomManager.exportTablePdf(root._exportFrom, root._exportTo, file)
+            if (error !== "") {
+                QGroundControl.showMessageDialog(root, qsTr("Export to PDF"), error)
+                return
+            }
+            savedToast.show(qsTr("PDF saved: %1").arg(file))
+            Qt.openUrlExternally(QGCFileDialogController.localFileToUrl(file))
+        }
+    }
+
+    NxSavedToast { id: savedToast }
 }
