@@ -1030,6 +1030,36 @@ void VehicleModelManager::setRoomModels(const QVariantMap &models)
     _updateActiveModel();
 }
 
+QString VehicleModelManager::adoptRoomModel(const QVariantMap &model, const QString &room)
+{
+    const QString name = model.value(kNameKey).toString().trimmed();
+    if (name.isEmpty()) {
+        return QString();
+    }
+    QVariantMap stored = model;
+    stored[kNameKey] = name;
+    stored[QLatin1String(RoomScope::kRoomKey)] = room;
+
+    // Compared as JSON: numbers read from the hub are doubles, the stored ones may be integers
+    const int index = _indexOf(name, room);
+    if ((index >= 0) && (QJsonObject::fromVariantMap(_models.at(index).toMap()) == QJsonObject::fromVariantMap(stored))) {
+        return name;
+    }
+    const QVariantList previous = _models;
+    if (index >= 0) {
+        _models[index] = stored;
+    } else {
+        _models.append(stored);
+    }
+    if (!_save()) {
+        _models = previous;
+        qCWarning(VehicleModelManagerLog) << "Could not store model" << name << "of a room vehicle";
+        return (index >= 0) ? name : QString();
+    }
+    emit modelsChanged();
+    return name;
+}
+
 QString VehicleModelManager::saveModel(const QString &originalName, const QVariantMap &model)
 {
     const QString name = model.value(kNameKey).toString().trimmed();

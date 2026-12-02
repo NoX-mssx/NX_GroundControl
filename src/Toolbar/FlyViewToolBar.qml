@@ -497,7 +497,7 @@ Item {
                                 enabled:            !object.linkActive && RoomManager.connectingBoard === ""
 
                                 onClicked: {
-                                    if (object.fromRoom) {
+                                    if (object.viaHub) {
                                         // Reserves the vehicle on the room server first; a busy vehicle is reported there
                                         RoomManager.connectBoard(object.roomBoardId)
                                     } else {

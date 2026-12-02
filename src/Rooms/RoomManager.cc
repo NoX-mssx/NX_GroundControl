@@ -53,6 +53,9 @@ constexpr const char *kServersKey = "servers";
 constexpr const char *kRoomsKey = "rooms";
 constexpr const char *kCurrentRoomKey = "currentRoom";
 constexpr const char *kTunnelsKey = "tunnels";
+constexpr const char *kCopiesKey = "copies";
+/// Key of a vehicle's admin tunnel in _tunnels
+constexpr const char *kAdminTunnelPrefix = "admin:";
 
 constexpr const char *kServerTokenPrefix = "nxs1.";
 constexpr const char *kRoomTokenPrefix = "nxr1.";
@@ -94,6 +97,19 @@ QString operatorAddress(const QString &address)
     }
     const QHostAddress host((ip.toIPv4Address() & 0xFFFFFF00u) | kOperatorHost);
     return host.toString() + QLatin1Char('/') + ((parts.size() > 1) ? parts.at(1) : QStringLiteral("32"));
+}
+
+/// First IPv4 address of a tunnel's Address ("10.20.7.253/32"), empty when it has none
+QString firstIPv4(const QString &addresses)
+{
+    for (const QString &entry : addresses.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        const QStringList parts = entry.trimmed().split(QLatin1Char('/'));
+        const QHostAddress ip(parts.constFirst());
+        if (ip.protocol() == QAbstractSocket::IPv4Protocol) {
+            return ip.toString() + QLatin1Char('/') + ((parts.size() > 1) ? parts.at(1) : QStringLiteral("32"));
+        }
+    }
+    return QString();
 }
 
 QString newBoardId()
@@ -203,6 +219,7 @@ void RoomManager::_load()
         _currentRoom.clear();
     }
     _tunnels = parseJsonText(settings.value(QLatin1String(kTunnelsKey)).toString()).object().toVariantMap();
+    _copies = parseJsonText(settings.value(QLatin1String(kCopiesKey)).toString()).object().toVariantMap();
 }
 
 void RoomManager::_saveServers() const
@@ -236,6 +253,13 @@ void RoomManager::_saveRooms() const
     settings.beginGroup(QLatin1String(kGroup));
     settings.setValue(QLatin1String(kRoomsKey), jsonText(rooms));
     settings.setValue(QLatin1String(kCurrentRoomKey), _currentRoom);
+}
+
+void RoomManager::_saveCopies() const
+{
+    QSettings settings;
+    settings.beginGroup(QLatin1String(kGroup));
+    settings.setValue(QLatin1String(kCopiesKey), jsonText(QJsonObject::fromVariantMap(_copies)));
 }
 
 void RoomManager::_saveTunnels() const
@@ -1108,9 +1132,10 @@ void RoomManager::_refreshCurrentRoom()
             return;
         }
         if (status == 200) {
-            _setBoards(reply.value(QLatin1String("boards")).toArray());
+            _setBoards(reply.value(QLatin1String("boards")).toArray(), reply.value(QLatin1String("deleted")).toArray());
         } else if ((status == 403) || (status == 404)) {
             _setBoards(QJsonArray());
+            _removeAdminCopies();
         }
     });
     if (role != QLatin1String("admin")) {
@@ -1128,9 +1153,14 @@ void RoomManager::_refreshCurrentRoom()
     });
 }
 
-void RoomManager::_setBoards(const QJsonArray &boards)
+void RoomManager::_setBoards(const QJsonArray &boards, const QJsonArray &deleted)
 {
     const bool admin = (currentRole() == QLatin1String("admin"));
+    if (admin) {
+        _syncAdminCopies(boards, deleted);
+    } else if (currentRole() == QLatin1String("operator")) {
+        _removeAdminCopies();
+    }
 
     QSet<QString> linkedIds;
     // The board ID typed in the admin's link, as it is now even before the link is published again
@@ -1164,12 +1194,12 @@ void RoomManager::_setBoards(const QJsonArray &boards)
             {QStringLiteral("hasLink"), linkedIds.contains(id)},
             // Only the admin is told the server tunnel; an empty one means the hub found no tunnel for the vehicle
             {QStringLiteral("tunnelFound"), !admin || !board.value(QLatin1String("iface")).toString().isEmpty()},
+            // Admin: who watches the vehicle through its admin tunnel
+            {QStringLiteral("watchedBy"), board.value(QLatin1String("watched_by")).toString()},
         });
-        if (!admin) {
-            bundles.insert(id, board.value(QLatin1String("bundle")).toObject().toVariantMap());
-            names.insert(id, name);
-            versions.insert(id, board.value(QLatin1String("version")).toInt());
-        }
+        bundles.insert(id, board.value(QLatin1String("bundle")).toObject().toVariantMap());
+        names.insert(id, name);
+        versions.insert(id, board.value(QLatin1String("version")).toInt());
     }
 
     if (list != _boards) {
@@ -1899,30 +1929,69 @@ QJsonObject RoomManager::_packBundle(LinkConfiguration *config, QString *error) 
         }
     }
 
+    const QVariantMap copy = _copies.value(config->roomBoardId()).toMap();
+    const bool fromHub = config->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix));
+
     // A link without a tunnel goes to the operators as it is: they reach the vehicle directly
-    if (config->wireGuardProfile().isEmpty()) {
-        return bundle;
-    }
-    const QVariantMap profile = WireGuardTunnel::profileSettings(config->wireGuardProfile(), config->room());
-    if (profile.isEmpty()) {
-        *error = tr("The WireGuard tunnel \"%1\" of link \"%2\" was not found.").arg(config->wireGuardProfile(), config->name());
-        return QJsonObject();
-    }
-    const QString address = operatorAddress(profile.value(QStringLiteral("address")).toString());
-    if (address.isEmpty()) {
-        *error = tr("The WireGuard tunnel \"%1\" has no IPv4 address.").arg(config->wireGuardProfile());
-        return QJsonObject();
-    }
-    // Only the server side of the tunnel: the operator brings his own key, and the hub sets no preshared key
-    QJsonObject wireguard{{QStringLiteral("address"), address}};
-    for (const char *key : {"dns", "mtu", "peerPublicKey", "endpoint", "allowedIps", "keepalive"}) {
-        const QString value = profile.value(QLatin1String(key)).toString().trimmed();
-        if (!value.isEmpty()) {
-            wireguard[QLatin1String(key)] = value;
+    if (fromHub) {
+        // A copy made from the hub has no tunnel of this computer: the server side goes back as it came
+        const QVariantMap wireguard = copy.value(QStringLiteral("wireguard")).toMap();
+        if (!wireguard.isEmpty()) {
+            bundle[QStringLiteral("wireguard")] = QJsonObject::fromVariantMap(wireguard);
         }
+    } else if (!config->wireGuardProfile().isEmpty()) {
+        const QVariantMap profile = WireGuardTunnel::profileSettings(config->wireGuardProfile(), config->room());
+        if (profile.isEmpty()) {
+            *error = tr("The WireGuard tunnel \"%1\" of link \"%2\" was not found.").arg(config->wireGuardProfile(), config->name());
+            return QJsonObject();
+        }
+        const QString address = operatorAddress(profile.value(QStringLiteral("address")).toString());
+        if (address.isEmpty()) {
+            *error = tr("The WireGuard tunnel \"%1\" has no IPv4 address.").arg(config->wireGuardProfile());
+            return QJsonObject();
+        }
+        // Only the server side of the tunnel: the operator brings his own key, and the hub sets no preshared key
+        QJsonObject wireguard{{QStringLiteral("address"), address}};
+        for (const char *key : {"dns", "mtu", "peerPublicKey", "endpoint", "allowedIps", "keepalive"}) {
+            const QString value = profile.value(QLatin1String(key)).toString().trimmed();
+            if (!value.isEmpty()) {
+                wireguard[QLatin1String(key)] = value;
+            }
+        }
+        bundle[QStringLiteral("wireguard")] = wireguard;
     }
-    bundle[QStringLiteral("wireguard")] = wireguard;
+
+    // The admin tunnel, for the admins of the room (the hub keeps it from the operators): its own address, used by
+    // one admin at a time with his computer's key. One that cannot be used only leaves the admin view out.
+    const QVariantMap adminProfile = config->adminWireGuardProfile().isEmpty()
+                                         ? QVariantMap()
+                                         : WireGuardTunnel::profileSettings(config->adminWireGuardProfile(), config->room());
+    const QString adminAddress = firstIPv4(adminProfile.value(QStringLiteral("address")).toString());
+    if (!adminAddress.isEmpty()) {
+        const QVariantMap &profile = adminProfile;
+        QJsonObject admin{{QStringLiteral("address"), adminAddress}};
+        for (const char *key : {"dns", "mtu", "peerPublicKey", "endpoint", "allowedIps", "keepalive"}) {
+            const QString value = profile.value(QLatin1String(key)).toString().trimmed();
+            if (!value.isEmpty()) {
+                admin[QLatin1String(key)] = value;
+            }
+        }
+        bundle[QStringLiteral("admin")] = admin;
+    } else if (fromHub && !copy.value(QStringLiteral("admin")).toMap().isEmpty()) {
+        bundle[QStringLiteral("admin")] = QJsonObject::fromVariantMap(copy.value(QStringLiteral("admin")).toMap());
+    }
     return bundle;
+}
+
+QJsonObject RoomManager::_publishBody(LinkConfiguration *config, QString *hash, QString *error) const
+{
+    const QJsonObject bundle = _packBundle(config, error);
+    if (!error->isEmpty()) {
+        return QJsonObject();
+    }
+    const QJsonObject body{{QStringLiteral("name"), config->name()}, {QStringLiteral("bundle"), bundle}};
+    *hash = hashOf(QJsonObject{{QStringLiteral("room"), config->room()}, {QStringLiteral("body"), body}});
+    return body;
 }
 
 void RoomManager::publishRoomLinks()
@@ -1947,23 +2016,22 @@ void RoomManager::publishRoomLinks()
             continue;
         }
 
-        QString error;
-        const QJsonObject bundle = _packBundle(config, &error);
-        if (!error.isEmpty()) {
-            errors.append(error);
-            continue;
-        }
         // A copied link carries the id of its original; it becomes a vehicle of its own
         if (config->roomBoardId().isEmpty() || seenIds.contains(config->roomBoardId())) {
             config->setRoomBoardId(newBoardId());
             idsChanged = true;
         }
+        QString error;
+        QString hash;
+        const QJsonObject body = _publishBody(config, &hash, &error);
+        if (!error.isEmpty()) {
+            errors.append(error);
+            continue;
+        }
         const QString boardId = config->roomBoardId();
         seenIds.insert(boardId);
 
-        const QJsonObject body{{QStringLiteral("name"), config->name()}, {QStringLiteral("bundle"), bundle}};
         const QString roomKey = config->room();
-        const QString hash = hashOf(QJsonObject{{QStringLiteral("room"), roomKey}, {QStringLiteral("body"), body}});
         if (_published.value(boardId) == hash) {
             continue;
         }
@@ -1972,10 +2040,13 @@ void RoomManager::publishRoomLinks()
                  [this, boardId, hash, roomKey, guard](int status, const QJsonObject &reply) {
             // The link came from another room, whose vehicle on the server still has its id: in this room it is a
             // vehicle of its own, with a new id
-            if ((reply.value(QLatin1String("error")).toString() == QLatin1String("other_room")) && guard &&
+            // Deleted in this room meanwhile (by another admin, or moved out and back): it comes back as a new
+            // vehicle rather than losing the link
+            const QString refusal = reply.value(QLatin1String("error")).toString();
+            if (((refusal == QLatin1String("other_room")) || (refusal == QLatin1String("deleted"))) && guard &&
                 (guard->room() == roomKey) && (guard->roomBoardId() == boardId)) {
-                qCInfo(RoomManagerLog) << "Link" << guard->name()
-                                       << "belongs to another room on the server: new vehicle id";
+                qCInfo(RoomManagerLog) << "Link" << guard->name() << "is" << refusal << "on the server: new vehicle id";
+                (void) _copies.remove(boardId);
                 guard->setRoomBoardId(newBoardId());
                 LinkManager::instance()->saveLinkConfigurationList();
                 QTimer::singleShot(0, this, &RoomManager::publishRoomLinks);
@@ -1986,6 +2057,14 @@ void RoomManager::publishRoomLinks()
                 return;
             }
             _published.insert(boardId, hash);
+            // The version this computer's copy now matches: not taken from the hub again as someone else's change
+            const int version = reply.value(QLatin1String("version")).toInt();
+            if (version > 0) {
+                QVariantMap copy = _copies.value(boardId).toMap();
+                copy[QStringLiteral("version")] = version;
+                _copies.insert(boardId, copy);
+                _saveCopies();
+            }
             if (roomKey == _currentRoom) {
                 _scheduleRoomRefresh();
             }
@@ -2020,6 +2099,234 @@ void RoomManager::unpublishLink(LinkConfiguration *config)
             _scheduleRoomRefresh();
         }
     });
+}
+
+// ---- an admin's copies of the room vehicles -------------------------------------------------------------------
+
+LinkConfiguration *RoomManager::_adminCopy(const QString &boardId) const
+{
+    if (boardId.isEmpty()) {
+        return nullptr;
+    }
+    for (const SharedLinkConfigurationPtr &config : LinkManager::instance()->linkConfigurationList()) {
+        if (config && !config->fromRoom() && !config->isDynamic() && (config->room() == _currentRoom) &&
+            (config->roomBoardId() == boardId)) {
+            return config.get();
+        }
+    }
+    return nullptr;
+}
+
+LinkConfiguration *RoomManager::_hubLink(const QString &boardId) const
+{
+    if (operatorMode()) {
+        return _roomLink(boardId);
+    }
+    LinkConfiguration *const config = _adminCopy(boardId);
+    return (config && config->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix))) ? config : nullptr;
+}
+
+namespace {
+
+/// The link's settings from a vehicle sent by the hub; @p wireGuardProfile is kept as given
+void fillLink(LinkConfiguration *config, const QVariantMap &bundle, const QString &wireGuardProfile, const QString &room)
+{
+    const QVariantMap link = bundle.value(QStringLiteral("link")).toMap();
+    if (TCPConfiguration *const tcp = qobject_cast<TCPConfiguration *>(config)) {
+        tcp->setHost(link.value(QStringLiteral("host")).toString());
+        tcp->setPort(static_cast<quint16>(link.value(QStringLiteral("port")).toUInt()));
+    } else if (UDPConfiguration *const udp = qobject_cast<UDPConfiguration *>(config)) {
+        udp->setLocalPort(static_cast<quint16>(link.value(QStringLiteral("localPort")).toUInt()));
+        QStringList hosts;
+        for (const QVariant &host : link.value(QStringLiteral("hosts")).toList()) {
+            hosts.append(host.toString());
+        }
+        if (udp->hostList() != hosts) {
+            for (const QString &host : udp->hostList()) {
+                udp->removeHost(host);
+            }
+            for (const QString &host : std::as_const(hosts)) {
+                udp->addHost(host);
+            }
+        }
+    }
+    config->setHighLatency(link.value(QStringLiteral("highLatency")).toBool());
+    config->setTunnelSettings(wireGuardProfile,
+                              link.value(QStringLiteral("pingAddress")).toString(),
+                              link.value(QStringLiteral("boardId")).toString(),
+                              link.value(QStringLiteral("throttleLimitEnabled")).toBool(),
+                              link.value(QStringLiteral("pingThreshold1Ms"), 300).toInt(),
+                              link.value(QStringLiteral("throttlePercent1"), 50).toInt(),
+                              link.value(QStringLiteral("pingThreshold2Ms"), 600).toInt(),
+                              link.value(QStringLiteral("throttlePercent2"), 25).toInt());
+    config->setStarlinkAddress(link.value(QStringLiteral("starlinkAddress")).toString());
+
+    // The model goes among the room's models under its own name, replacing an older one of that name
+    QString model;
+    if (VehicleModelManager::instance()) {
+        model = VehicleModelManager::instance()->adoptRoomModel(bundle.value(QStringLiteral("model")).toMap(), room);
+    }
+    config->setVehicleModel(model);
+}
+
+}  // namespace
+
+LinkConfiguration *RoomManager::_createAdminCopy(const QString &boardId, const QString &name, const QVariantMap &bundle) const
+{
+    LinkConfiguration *config = nullptr;
+    if (bundle.value(QStringLiteral("link")).toMap().value(QStringLiteral("type")).toString() == QLatin1String("tcp")) {
+        config = new TCPConfiguration(name);
+    } else {
+        config = new UDPConfiguration(name);
+    }
+    config->setRoom(_currentRoom);
+    config->setRoomBoardId(boardId);
+    // No tunnel of this computer: connected through the hub with this computer's key, never on its own at start
+    const bool tunnel = !bundle.value(QStringLiteral("wireguard")).toMap().isEmpty();
+    fillLink(config, bundle, tunnel ? (QLatin1String(kRoomRefPrefix) + boardId) : QString(), _currentRoom);
+    config->setAutoConnect(false);
+    return config;
+}
+
+LinkConfiguration *RoomManager::_applyBundle(LinkConfiguration *config, const QString &name, const QVariantMap &bundle) const
+{
+    const QString boardId = config->roomBoardId();
+    const bool tunnel = !bundle.value(QStringLiteral("wireguard")).toMap().isEmpty();
+    // This computer's own tunnel stays; a copy made from the hub follows the hub
+    const QString profile = (config->wireGuardProfile().isEmpty() || config->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix)))
+                                ? (tunnel ? (QLatin1String(kRoomRefPrefix) + boardId) : QString())
+                                : config->wireGuardProfile();
+
+    const bool tcp = (bundle.value(QStringLiteral("link")).toMap().value(QStringLiteral("type")).toString() == QLatin1String("tcp"));
+    if (tcp != (qobject_cast<TCPConfiguration *>(config) != nullptr)) {
+        // Another kind of link: a new one takes its place
+        LinkConfiguration *const replacement = _createAdminCopy(boardId, name, bundle);
+        fillLink(replacement, bundle, profile, config->room());
+        replacement->setProperty("adminWireGuardProfile", config->adminWireGuardProfile());
+        replacement->setAutoConnect(config->isAutoConnect());
+        LinkManager::instance()->removeConfiguration(config);
+        (void) LinkManager::instance()->addConfiguration(replacement);
+        return replacement;
+    }
+    config->setName(name);
+    fillLink(config, bundle, profile, config->room());
+    return config;
+}
+
+void RoomManager::_syncAdminCopies(const QJsonArray &boards, const QJsonArray &deleted)
+{
+    LinkManager *const linkManager = LinkManager::instance();
+    if (!linkManager) {
+        return;
+    }
+    bool linksChanged = false;
+    bool copiesChanged = false;
+    QStringList added;
+    QStringList updated;
+    QStringList removed;
+
+    // Deleted by an admin of the room: the copy here goes too
+    for (const QJsonValue &value : deleted) {
+        const QString id = value.toString();
+        if (LinkConfiguration *const config = _adminCopy(id)) {
+            if (id == _activeBoard) {
+                _endLease(false);
+            }
+            removed.append(config->name());
+            linkManager->removeConfiguration(config);
+        }
+        (void) _published.remove(id);
+        copiesChanged |= (_copies.remove(id) > 0);
+    }
+
+    QStringList taken;
+    for (const QJsonValue &value : boards) {
+        const QJsonObject board = value.toObject();
+        const QString id = board.value(QLatin1String("board_id")).toString();
+        const QString name = board.value(QLatin1String("name")).toString();
+        const int version = board.value(QLatin1String("version")).toInt();
+        const QVariantMap bundle = board.value(QLatin1String("bundle")).toObject().toVariantMap();
+        if (id.isEmpty() || bundle.isEmpty()) {
+            continue;
+        }
+
+        const QVariantMap before = _copies.value(id).toMap();
+        QVariantMap copy = before;
+        LinkConfiguration *const config = _adminCopy(id);
+        if (!config) {
+            // Only from a room server that tells who saved each vehicle; one this computer saved last but has no
+            // link of any more is an old vehicle it left behind (Access lists it, to delete)
+            if (!board.contains(QLatin1String("updated_by_me")) || board.value(QLatin1String("updated_by_me")).toBool()) {
+                continue;
+            }
+            (void) linkManager->addConfiguration(_createAdminCopy(id, name, bundle));
+            added.append(name);
+            taken.append(id);
+        } else if (!before.contains(QStringLiteral("version"))) {
+            // This computer's own link, met for the first time: it stays as it is, and a difference goes to the hub
+            // with its next save
+        } else if (version > before.value(QStringLiteral("version")).toInt()) {
+            (void) _applyBundle(config, name, bundle);
+            updated.append(name);
+            taken.append(id);
+        }
+        copy[QStringLiteral("version")] = qMax(version, before.value(QStringLiteral("version")).toInt());
+        copy[QStringLiteral("wireguard")] = bundle.value(QStringLiteral("wireguard")).toMap();
+        copy[QStringLiteral("admin")] = bundle.value(QStringLiteral("admin")).toMap();
+        if (copy != before) {
+            _copies.insert(id, copy);
+            copiesChanged = true;
+        }
+    }
+    linksChanged = !added.isEmpty() || !updated.isEmpty();
+
+    if (linksChanged) {
+        linkManager->saveLinkConfigurationList();
+    }
+    if (copiesChanged) {
+        _saveCopies();
+    }
+    // What was just taken from the hub is not sent back to it
+    for (const QString &id : std::as_const(taken)) {
+        LinkConfiguration *const config = _adminCopy(id);
+        QString hash;
+        QString error;
+        if (config && !_publishBody(config, &hash, &error).isEmpty()) {
+            _published.insert(id, hash);
+        }
+    }
+    if (!added.isEmpty() || !updated.isEmpty() || !removed.isEmpty()) {
+        qCInfo(RoomManagerLog) << "Room vehicles from the hub, added:" << added << "changed:" << updated
+                               << "deleted:" << removed;
+    }
+}
+
+void RoomManager::_removeAdminCopies()
+{
+    LinkManager *const linkManager = LinkManager::instance();
+    if (!linkManager || _currentRoom.isEmpty()) {
+        return;
+    }
+    QList<LinkConfiguration *> copies;
+    for (const SharedLinkConfigurationPtr &config : linkManager->linkConfigurationList()) {
+        if (config && !config->fromRoom() && !config->isDynamic() && (config->room() == _currentRoom) &&
+            config->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix))) {
+            copies.append(config.get());
+        }
+    }
+    for (LinkConfiguration *const config : std::as_const(copies)) {
+        const QString id = config->roomBoardId();
+        qCInfo(RoomManagerLog) << "Copy of room vehicle" << config->name() << "removed: no admin rights in the room";
+        if (id == _activeBoard) {
+            _endLease(false);
+        }
+        (void) _copies.remove(id);
+        (void) _published.remove(id);
+        linkManager->removeConfiguration(config);
+    }
+    if (!copies.isEmpty()) {
+        _saveCopies();
+    }
 }
 
 // ---- the operator's room links -------------------------------------------------------------------------------
@@ -2157,7 +2464,23 @@ void RoomManager::_removeRoomLinks()
 
 QString RoomManager::_ensureTunnel(const QString &boardId, const QVariantMap &bundle)
 {
-    QVariantMap settings = bundle.value(QStringLiteral("wireguard")).toMap();
+    QString tunnel;
+    return _installDeviceTunnel(boardId, bundle.value(QStringLiteral("wireguard")).toMap(), &tunnel);
+}
+
+QString RoomManager::ensureAdminTunnel(const QString &boardId, QString *tunnel)
+{
+    const QVariantMap admin = _boardBundles.value(boardId).value(QStringLiteral("admin")).toMap();
+    if (admin.isEmpty()) {
+        return tr("The vehicle has no admin tunnel.");
+    }
+    return _installDeviceTunnel(QLatin1String(kAdminTunnelPrefix) + boardId, admin, tunnel);
+}
+
+QString RoomManager::_installDeviceTunnel(const QString &key, const QVariantMap &serverSide, QString *tunnelOut)
+{
+    QVariantMap settings = serverSide;
+    tunnelOut->clear();
     if (settings.isEmpty()) {
         return QString();
     }
@@ -2171,11 +2494,12 @@ QString RoomManager::_ensureTunnel(const QString &boardId, const QVariantMap &bu
     hashed[QStringLiteral("devicePublicKey")] = _devicePublicKey(nullptr);
     const QString hash = hashOf(hashed);
 
-    const QVariantMap stored = _tunnels.value(boardId).toMap();
+    const QVariantMap stored = _tunnels.value(key).toMap();
     QString tunnel = stored.value(QStringLiteral("tunnel")).toString();
     if (tunnel.isEmpty()) {
-        tunnel = WireGuardTunnel::tunnelNameForLink(QStringLiteral("room-") + boardId);
+        tunnel = WireGuardTunnel::tunnelNameForLink(QStringLiteral("room-") + key);
     }
+    *tunnelOut = tunnel;
     if ((stored.value(QStringLiteral("hash")).toString() == hash) && (WireGuardTunnel::state(tunnel) != WireGuardTunnel::State::NotInstalled)) {
         return QString();
     }
@@ -2188,17 +2512,18 @@ QString RoomManager::_ensureTunnel(const QString &boardId, const QVariantMap &bu
     if (!installError.isEmpty()) {
         return installError;
     }
-    _tunnels.insert(boardId, QVariantMap{{QStringLiteral("tunnel"), tunnel}, {QStringLiteral("hash"), hash}});
+    _tunnels.insert(key, QVariantMap{{QStringLiteral("tunnel"), tunnel}, {QStringLiteral("hash"), hash}});
     _saveTunnels();
     return QString();
 }
 
 void RoomManager::connectBoard(const QString &boardId)
 {
-    if (!operatorMode() || !_connectingBoard.isEmpty() || (boardId == _activeBoard)) {
+    const bool allowed = operatorMode() || (currentRole() == QLatin1String("admin"));
+    if (!allowed || !_connectingBoard.isEmpty() || (boardId == _activeBoard)) {
         return;
     }
-    if (!_roomLink(boardId) || !_boardBundles.contains(boardId)) {
+    if (!_hubLink(boardId) || !_boardBundles.contains(boardId)) {
         emit connectFailed(tr("This vehicle is no longer available."));
         return;
     }
@@ -2236,7 +2561,7 @@ void RoomManager::connectBoard(const QString &boardId)
             return;
         }
 
-        LinkConfiguration *const config = _roomLink(boardId);
+        LinkConfiguration *const config = _hubLink(boardId);
         if (!config) {
             giveBack();
             _failConnect(tr("This vehicle is no longer available."));
@@ -2268,6 +2593,34 @@ void RoomManager::connectBoard(const QString &boardId)
         _connectingBoard.clear();
         _startLease(boardId, serverKey, leaseId, reply.value(QLatin1String("heartbeat_s")).toInt(20), config);
     });
+}
+
+bool RoomManager::hubAdminTunnel(const QString &boardId) const
+{
+    return !_boardBundles.value(boardId).value(QStringLiteral("admin")).toMap().isEmpty();
+}
+
+void RoomManager::requestWatch(const QString &boardId, const Done &done)
+{
+    QString error;
+    if (_devicePublicKey(&error).isEmpty()) {
+        done(400, QJsonObject{{QStringLiteral("error"), QStringLiteral("bad_key")}, {QStringLiteral("message"), error}});
+        return;
+    }
+    _request(_serverKeyOf(_currentRoom), QStringLiteral("POST"), QStringLiteral("/v1/boards/%1/watch").arg(boardId),
+             QJsonObject(), done);
+}
+
+void RoomManager::watchHeartbeat(const QString &boardId, const QString &leaseId, const Done &done)
+{
+    _request(_serverKeyOf(_currentRoom), QStringLiteral("POST"), QStringLiteral("/v1/boards/%1/watch/heartbeat").arg(boardId),
+             QJsonObject{{QStringLiteral("lease_id"), leaseId}}, done);
+}
+
+void RoomManager::releaseWatch(const QString &boardId, const QString &leaseId)
+{
+    _request(_serverKeyOf(_currentRoom), QStringLiteral("POST"), QStringLiteral("/v1/boards/%1/watch/release").arg(boardId),
+             QJsonObject{{QStringLiteral("lease_id"), leaseId}}, [](int, const QJsonObject &) {});
 }
 
 void RoomManager::_failConnect(const QString &message)

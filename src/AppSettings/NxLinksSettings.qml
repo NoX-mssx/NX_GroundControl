@@ -136,7 +136,11 @@ Rectangle {
     function _subtitle(config) {
         let parts = [ _linkManager.linkTypeStrings[config.linkType] ]
         if (config.vehicleModel !== "") parts.push(config.vehicleModel)
-        if (config.wireGuardProfile !== "") parts.push(config.wireGuardProfile)
+        if (config.viaHub) {
+            parts.push(qsTr("tunnel through the room server"))
+        } else if (config.wireGuardProfile !== "") {
+            parts.push(config.wireGuardProfile)
+        }
         if (config.boardId !== "") parts.push(qsTr("ID %1").arg(config.boardId))
         const board = _board(config)
         if (board && board.occupiedBy !== "") parts.push(qsTr("Driven by %1").arg(board.occupiedBy))
@@ -435,10 +439,11 @@ Rectangle {
                         }
                     }
 
-                    // Links of a room are its vehicles, given to the room's operators
+                    // Links of a room are its vehicles, given to the room's operators. A copy of a room vehicle made
+                    // from the room server stays in its room: its tunnel is the server's.
                     LabelledComboBox {
                         label:      qsTr("Room")
-                        visible:    root._adminRooms.length > 0
+                        visible:    root._adminRooms.length > 0 && !root.editingConfig.viaHub
                         model:      [ qsTr("This computer") ].concat(root._adminRooms.map(room => room.name))
                         Component.onCompleted: currentIndex = root._adminRooms.findIndex(room => room.key === root._editRoom) + 1
                         onActivated: (index) => root._editRoom = index > 0 ? root._adminRooms[index - 1].key : ""
@@ -453,10 +458,17 @@ Rectangle {
                         onActivated: (index) => root.editingConfig.vehicleModel = index > 0 ? VehicleModelManager.modelNames[index - 1] : ""
                     }
 
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        wrapMode:           Text.WordWrap
+                        visible:            root.editingConfig.viaHub
+                        text:               qsTr("Tunnels: through the room server, with this computer's key. The driving tunnel is taken like an operator's; the admin tunnel for \"Admin view\" serves one admin at a time.")
+                    }
+
                     LabelledComboBox {
                         label:      qsTr("WireGuard Tunnel")
                         model:      [ qsTr("None") ].concat(WireGuardTunnel.profileNames)
-                        visible:    WireGuardTunnel.available
+                        visible:    WireGuardTunnel.available && !root.editingConfig.viaHub
                         // Index 0 is "None"; a tunnel deleted since the link was saved also falls back to it.
                         Component.onCompleted: currentIndex = WireGuardTunnel.profileNames.indexOf(root.editingConfig.wireGuardProfile) + 1
                         onActivated: (index) => root.editingConfig.wireGuardProfile = index > 0 ? WireGuardTunnel.profileNames[index - 1] : ""
@@ -467,13 +479,15 @@ Rectangle {
                     LabelledComboBox {
                         label:      qsTr("Admin Tunnel")
                         model:      [ qsTr("None") ].concat(WireGuardTunnel.profileNames)
-                        visible:    WireGuardTunnel.available && root._editRoom !== ""
+                        visible:    WireGuardTunnel.available && root._editRoom !== "" && !root.editingConfig.viaHub
                         Component.onCompleted: currentIndex = WireGuardTunnel.profileNames.indexOf(root.editingConfig.adminWireGuardProfile) + 1
                         onActivated: (index) => root.editingConfig.adminWireGuardProfile = index > 0 ? WireGuardTunnel.profileNames[index - 1] : ""
                     }
 
+                    // A vehicle connected through the room server is taken there first: never on its own at start
                     QGCCheckBoxSlider {
                         Layout.fillWidth:   true
+                        visible:            !root.editingConfig.viaHub
                         text:               qsTr("Automatically Connect on Start")
                         checked:            root.editingConfig.autoConnect
                         onCheckedChanged:   root.editingConfig.autoConnect = checked

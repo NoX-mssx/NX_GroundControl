@@ -14916,6 +14916,16 @@ Do you wish to proceed?</source>
       <source>Show this link in the connect menu of the main screen</source>
       <translation>Показувати цей лінк у меню підключення на головному екрані</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Tunnels: through the room server, with this computer's key. The driving tunnel is taken like an operator's; the admin tunnel for &quot;Admin view&quot; serves one admin at a time.</source>
+      <translation>Тунелі: через сервер кімнати, з ключем цього комп'ютера. Тунель для керування займається як в оператора; адмінський тунель для «Адмін» служить одному адміну за раз.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>tunnel through the room server</source>
+      <translation>тунель через сервер кімнати</translation>
+    </message>
   </context>
   <context>
     <name>OfflineMapEditor</name>
@@ -25349,6 +25359,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>The period of the table is not valid.</source>
       <translation>Період таблиці вказано неправильно.</translation>
     </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>The vehicle has no admin tunnel.</source>
+      <translation>У борту немає адмінського тунелю.</translation>
+    </message>
   </context>
   <context>
     <name>RoverSettings</name>
@@ -27233,6 +27248,36 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <location filename="../src/Rooms/AdminWatch.cc" line="1" />
       <source>Admin view of %1 closed: a vehicle connected</source>
       <translation>Режим адміна для %1 закрито: підключився борт</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>%1 is watching it now; one admin at a time.</source>
+      <translation>зараз його дивиться %1; дивитися може один адмін за раз.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>Admin view of %1 closed: %2</source>
+      <translation>Режим адміна для %1 закрито: %2</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>Vehicle &quot;%1&quot; has no admin tunnel: the admin who keeps its tunnels has to choose one in its link.</source>
+      <translation>У борту «%1» немає адмінського тунелю: його має вибрати в лінку адмін, у якого тунелі цього борту.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>its admin address is in use by another connection (an admin tunnel switched on by hand in WireGuard?). Try again in a few minutes.</source>
+      <translation>його адмінська адреса зайнята іншим підключенням (адмінський тунель увімкнено вручну у WireGuard?). Спробуйте за кілька хвилин.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>the vehicle has no admin tunnel</source>
+      <translation>у борту немає адмінського тунелю</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>this computer is connected to it; disconnect first.</source>
+      <translation>цей комп'ютер підключений до нього; спершу відключіться.</translation>
     </message>
   </context>
   <context>

@@ -29,6 +29,13 @@ class QQmlEngine;
 /// vehicle's operator address on the VPS; a second operator is told the vehicle is busy. While connected the
 /// manager keeps the occupation alive and gives the vehicle back when the link closes.
 ///
+/// A room may have several admins. Each keeps a saved copy of every vehicle of the room (link and model), taken
+/// from the hub and given back to it when changed, so all admins see the same vehicles: a newer version on the hub
+/// replaces the copy, a vehicle another admin deleted goes. A copy made from the hub has no tunnel of this
+/// computer: it connects like an operator's vehicle, through the hub with this computer's key ("room:<id>").
+/// The admin tunnel of a vehicle (its admin address, e.g. .253) serves one admin at a time: AdminWatch "watches"
+/// the vehicle on the hub, which puts this computer's key on that address meanwhile.
+///
 /// The hub is reached over HTTPS with its own certificate; the tokens carry its address and the certificate
 /// fingerprint, and every connection is checked against that fingerprint.
 class RoomManager : public QObject
@@ -101,6 +108,18 @@ public:
 
     /// Name of the WireGuard tunnel installed for a room vehicle, empty when not installed
     static QString tunnelForBoard(const QString &boardId);
+
+    using Done = std::function<void(int status, const QJsonObject &reply)>;
+    /// Admin view through the hub (AdminWatch): the vehicle's admin tunnel is known to the hub
+    bool hubAdminTunnel(const QString &boardId) const;
+    /// Takes the admin address of the vehicle for this computer: { lease_id, heartbeat_s } or busy ({ holder })
+    void requestWatch(const QString &boardId, const Done &done);
+    void watchHeartbeat(const QString &boardId, const QString &leaseId, const Done &done);
+    void releaseWatch(const QString &boardId, const QString &leaseId);
+    /// Installs the vehicle's admin tunnel with this computer's key; empty on success, otherwise why not
+    QString ensureAdminTunnel(const QString &boardId, QString *tunnel);
+    /// The user's text for a failed hub request
+    QString hubErrorText(int status, const QJsonObject &reply) const { return _errorText(status, reply); }
 
     QString deviceName() const { return _deviceName; }
     void setDeviceName(const QString &name);
@@ -239,12 +258,11 @@ private:
         QString subPath;
         QJsonObject body;
     };
-    using Done = std::function<void(int status, const QJsonObject &reply)>;
-
     void _load();
     void _saveServers() const;
     void _saveRooms() const;
     void _saveTunnels() const;
+    void _saveCopies() const;
     void _setError(const QString &error);
     void _setPending(int delta);
 
@@ -295,7 +313,21 @@ private:
     void _startNextUpload();
     /// Refreshes the current room shortly, once for a burst of changes
     void _scheduleRoomRefresh();
-    void _setBoards(const QJsonArray &boards);
+    /// @p deleted: ids of the vehicles of the room an admin deleted (admins only)
+    void _setBoards(const QJsonArray &boards, const QJsonArray &deleted = QJsonArray());
+    /// Admin: brings this computer's copies of the room vehicles in line with the hub
+    void _syncAdminCopies(const QJsonArray &boards, const QJsonArray &deleted);
+    /// Copies made from the hub go when this computer is no longer an admin of the room
+    void _removeAdminCopies();
+    /// Admin: this computer's saved link of the room vehicle, nullptr when none
+    LinkConfiguration *_adminCopy(const QString &boardId) const;
+    LinkConfiguration *_createAdminCopy(const QString &boardId, const QString &name, const QVariantMap &bundle) const;
+    /// Puts a newer version of the vehicle into its link; returns the link, a new one when its type changed
+    LinkConfiguration *_applyBundle(LinkConfiguration *config, const QString &name, const QVariantMap &bundle) const;
+    /// The link a connection to the room vehicle goes through the hub with, nullptr when none
+    LinkConfiguration *_hubLink(const QString &boardId) const;
+    /// Upload body of a room link and the hash _published compares; empty body with @p error when it cannot go
+    QJsonObject _publishBody(LinkConfiguration *config, QString *hash, QString *error) const;
     /// @p reply: the hub's answer holding "members", and its clock (kServerTimeKey) to tell who is online
     void _setMembers(const QJsonObject &reply);
     void _setRequests(const QJsonArray &requests);
@@ -308,6 +340,8 @@ private:
 
     QJsonObject _packBundle(LinkConfiguration *config, QString *error) const;
     QString _ensureTunnel(const QString &boardId, const QVariantMap &bundle);
+    /// Installs a tunnel with this computer's key under @p key of _tunnels; empty on success
+    QString _installDeviceTunnel(const QString &key, const QVariantMap &serverSide, QString *tunnel);
     void _startLease(const QString &boardId, const QString &serverKey, const QString &leaseId, int heartbeatSeconds,
                      LinkConfiguration *config);
     void _endLease(bool releaseOnHub);
@@ -338,12 +372,15 @@ private:
     QVariantList _boards;
     QVariantList _members;
     QVariantList _requests;
-    QHash<QString, QVariantMap> _boardBundles;      ///< Operator: vehicles of the current room by id, as sent by the hub
+    QHash<QString, QVariantMap> _boardBundles;      ///< Vehicles of the current room by id, as sent by the hub
     QHash<QString, QString> _boardNames;
     QHash<QString, int> _boardVersions;
     QHash<QString, int> _linkVersions;              ///< Vehicle version each room link was built from
     QVariantMap _roomModels;                        ///< "room:<vehicle id>" -> vehicle model
-    QVariantMap _tunnels;                           ///< boardId -> { tunnel, hash }
+    QVariantMap _tunnels;                           ///< boardId (admin tunnel: "admin:" + boardId) -> { tunnel, hash }
+    /// Admin: boardId -> { version, wireguard, admin } of this computer's copy of the vehicle: the hub version it
+    /// matches and the server side of its tunnels, which a copy made from the hub publishes again as it came
+    QVariantMap _copies;
     QHash<QString, QString> _published;             ///< boardId -> hash of the last upload
     /// When room links missing from the room's vehicle list were last sent again (ms since epoch): at most once a
     /// minute, so a link the server keeps refusing does not repeat its error every refresh

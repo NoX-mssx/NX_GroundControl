@@ -124,6 +124,9 @@ public:
     /// Models of the vehicles received from a room, keyed by the name their links use ("room:<id>").
     /// They are looked up like the user's own models but never saved or listed.
     void setRoomModels(const QVariantMap &models);
+    /// NX: a model received with a room vehicle from the hub, kept among the models of @p room under its own name:
+    /// added, or replacing that room's model of that name when it differs. Returns its name, empty when it has none.
+    QString adoptRoomModel(const QVariantMap &model, const QString &room);
 
     /// Adds a model, or replaces the one called originalName (which may differ from the new name).
     /// @return an empty string on success, otherwise a message for the user

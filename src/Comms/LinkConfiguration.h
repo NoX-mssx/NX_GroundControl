@@ -44,6 +44,9 @@ class LinkConfiguration : public QObject
     Q_PROPERTY(QString          roomBoardId         MEMBER _roomBoardId         NOTIFY tunnelSettingsChanged)
     /// Operator side: the link was received from a room; it is not saved and its settings are not shown
     Q_PROPERTY(bool             fromRoom            READ fromRoom               CONSTANT)
+    /// Connected through the room server with this computer's key: an operator's vehicle, or an admin's copy of a
+    /// room vehicle made from the hub (tunnel "room:<vehicle id>")
+    Q_PROPERTY(bool             viaHub              READ viaHub                 NOTIFY tunnelSettingsChanged)
     /// Address pinged to measure the link round trip time (the vehicle's router inside the tunnel), empty for none
     Q_PROPERTY(QString          pingAddress         MEMBER _pingAddress         NOTIFY tunnelSettingsChanged)
     /// Starlink dish API (gRPC, host:port) as reached through the tunnel; empty: the ping address, port 9200
@@ -108,6 +111,7 @@ public:
     QString roomBoardId() const { return _roomBoardId; }
     void setRoomBoardId(const QString &id) { if (_roomBoardId != id) { _roomBoardId = id; emit tunnelSettingsChanged(); } }
     bool fromRoom() const { return _fromRoom; }
+    bool viaHub() const { return _fromRoom || _wireGuardProfile.startsWith(QLatin1String("room:")); }
     /// Marks a link built from a room vehicle; such links are dynamic, so they are never saved
     void setFromRoom(const QString &boardId) { _fromRoom = true; _roomBoardId = boardId; setDynamic(true); }
     /// Fills the tunnel, ping and throttle fields shared by all link types

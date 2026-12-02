@@ -14877,6 +14877,16 @@ Do you wish to proceed?</source>
       <source>Show this link in the connect menu of the main screen</source>
       <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../src/AppSettings/NxLinksSettings.qml" line="1"/>
+        <source>Tunnels: through the room server, with this computer's key. The driving tunnel is taken like an operator's; the admin tunnel for &quot;Admin view&quot; serves one admin at a time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/AppSettings/NxLinksSettings.qml" line="1"/>
+        <source>tunnel through the room server</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>OfflineMapEditor</name>
@@ -25283,6 +25293,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>The period of the table is not valid.</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>The vehicle has no admin tunnel.</source>
+      <translation type="unfinished" />
+    </message>
   </context>
   <context>
     <name>RoverSettings</name>
@@ -27163,6 +27178,36 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
     <message>
       <location filename="../src/Rooms/AdminWatch.cc" line="1" />
       <source>Admin view of %1 closed: a vehicle connected</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>%1 is watching it now; one admin at a time.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>Admin view of %1 closed: %2</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>Vehicle &quot;%1&quot; has no admin tunnel: the admin who keeps its tunnels has to choose one in its link.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>its admin address is in use by another connection (an admin tunnel switched on by hand in WireGuard?). Try again in a few minutes.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>the vehicle has no admin tunnel</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/AdminWatch.cc" line="1" />
+      <source>this computer is connected to it; disconnect first.</source>
       <translation type="unfinished" />
     </message>
   </context>

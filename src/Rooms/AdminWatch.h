@@ -1,9 +1,11 @@
 #pragma once
 
 #include <QtCore/QFutureWatcher>
+#include <QtCore/QJsonObject>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QString>
+#include <QtCore/QTimer>
 #include <QtQmlIntegration/QtQmlIntegration>
 
 class LinkConfiguration;
@@ -11,11 +13,15 @@ class QJSEngine;
 class QQmlEngine;
 class Vehicle;
 
-/// NX: the room admin watches a vehicle an operator is driving, through the admin's own WireGuard tunnel of that
-/// vehicle's link (LinkConfiguration::adminWireGuardProfile). No MAVLink link is opened, so the operator keeps the
-/// vehicle and nothing is sent to it: the main screen shows the link's model cameras, the position and speed from
-/// its Starlink dish and the ping through the tunnel (VehicleModelManager, StarlinkPosition and LinkQualityMonitor
-/// take watchedConfig() while no vehicle is active). Ends with stop(), or when a vehicle of this computer connects.
+/// NX: a room admin watches a vehicle an operator is driving, through the admin tunnel of that vehicle. No MAVLink
+/// link is opened, so the operator keeps the vehicle and nothing is sent to it: the main screen shows the link's
+/// model cameras, the position and speed from its Starlink dish and the ping through the tunnel
+/// (VehicleModelManager, StarlinkPosition and LinkQualityMonitor take watchedConfig() while no vehicle is active).
+/// Ends with stop(), or when a vehicle of this computer connects.
+///
+/// The admin tunnel serves one admin at a time: the room server "watches" the vehicle for this computer, putting
+/// its key on the vehicle's admin address meanwhile, and refuses a second admin. Against a room server without
+/// that, the link's own admin tunnel (LinkConfiguration::adminWireGuardProfile) is used as before.
 class AdminWatch : public QObject
 {
     Q_OBJECT
@@ -63,6 +69,14 @@ private:
     ~AdminWatch() override;
 
     LinkConfiguration* _configForBoard(const QString& boardId) const;
+    void _startOwnTunnel(LinkConfiguration* config);
+    void _watchAnswered(const QString& boardId, int status, const QJsonObject& reply);
+    QString _refusalText(int status, const QJsonObject& reply) const;
+    /// The view does not start: why goes under the "!"
+    void _refuse(const QString& text);
+    void _sendHeartbeat();
+    /// Gives the vehicle's admin address back on the room server
+    void _endHubWatch();
     void _tunnelStarted();
     void _activeVehicleChanged(Vehicle* vehicle);
     /// Stops the admin tunnel unless a connected link of this computer uses the same one
@@ -75,5 +89,8 @@ private:
     QString _boardId;
     bool _starting = false;
     bool _cancelPending = false;  ///< left while the tunnel was coming up: stop it once it is up
+    bool _awaitingHub = false;    ///< asked the room server for the admin address, no answer yet
+    QString _leaseId;             ///< the room server watches the vehicle for this computer
+    QTimer _heartbeat;
     QFutureWatcher<QString> _startWatcher;
 };
