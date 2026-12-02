@@ -157,6 +157,7 @@ private:
         0;  ///< Tee-probe frame tally (streaming thread); drives the source-side flow heartbeat log.
     bool _isWhep = false;                          ///< WebRTC from a WHEP server; set by start() on the worker thread
     std::atomic<qint64> _lastSourceFrameMs{0};     ///< Like _lastSourceFrameTime in ms, 0 until the first frame of this start
+    std::atomic<qint64> _firstSourceFrameMs{0};    ///< First frame of this start in ms, 0 until it comes
     qint64 _whepStartMs = 0;                       ///< First watchdog tick of this start (worker thread)
     gulong _teeProbeId = 0;
     gulong _videoSinkProbeId = 0;

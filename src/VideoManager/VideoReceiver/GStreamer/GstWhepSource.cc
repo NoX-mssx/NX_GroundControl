@@ -10,6 +10,7 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QMetaEnum>
 #include <QtCore/QTimer>
+#include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QNetworkReply>
@@ -37,6 +38,11 @@ constexpr int kPostTimeoutMs = 20000;
 constexpr int kDeleteTimeoutMs = 3000;
 /// ICE "disconnected" that lasts this long ends the session; shorter ones are dropouts it rides out
 constexpr int kDisconnectedGraceMs = 2000;
+/// A connection lost within this long of being made is given until then to come back: the server may still be
+/// bringing the stream up (HD on demand takes up to 10 s)
+constexpr qint64 kSettleMs = 10000;
+/// The selected candidate pair may not be in the stats at the moment of connecting: asked once more after this
+constexpr int kPairRetryMs = 1000;
 constexpr int kStatsIntervalMs = 10000;
 
 constexpr const char* kContextKey = "qgc-whep-context";
@@ -96,7 +102,30 @@ struct StatsSample
     quint64 pli = 0;    ///< key frames asked for
     double jitterMs = -1;
     QString path;       ///< protocol and server address the media comes from
+    QString pair;       ///< selected candidate pair, "local ... <-> remote ...", empty when unknown
 };
+
+const char* iceStateName(int state)
+{
+    switch (state) {
+        case GST_WEBRTC_ICE_CONNECTION_STATE_NEW:
+            return "new";
+        case GST_WEBRTC_ICE_CONNECTION_STATE_CHECKING:
+            return "checking";
+        case GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED:
+            return "connected";
+        case GST_WEBRTC_ICE_CONNECTION_STATE_COMPLETED:
+            return "completed";
+        case GST_WEBRTC_ICE_CONNECTION_STATE_FAILED:
+            return "failed";
+        case GST_WEBRTC_ICE_CONNECTION_STATE_DISCONNECTED:
+            return "disconnected";
+        case GST_WEBRTC_ICE_CONNECTION_STATE_CLOSED:
+            return "closed";
+        default:
+            return "unknown";
+    }
+}
 
 void postToGui(std::function<void()> fn)
 {
@@ -177,9 +206,8 @@ public:
         _offerFallback.setInterval(kOfferFallbackMs);
         (void) connect(&_offerFallback, &QTimer::timeout, this, [this]() { _sendOfferFromElement(true); });
 
-        _disconnected.setSingleShot(true);
-        _disconnected.setInterval(kDisconnectedGraceMs);
-        (void) connect(&_disconnected, &QTimer::timeout, this, [this]() { _fail(tr("connection lost")); });
+        _loss.setSingleShot(true);
+        (void) connect(&_loss, &QTimer::timeout, this, [this]() { _fail(_lossReason); });
 
         _stats.setInterval(kStatsIntervalMs);
         (void) connect(&_stats, &QTimer::timeout, this, &Session::_requestStats);
@@ -231,33 +259,59 @@ public:
 
     void iceConnectionState(int state)
     {
+        // Written as warnings so that every attempt reaches the log file, which keeps warnings only unless the
+        // category is turned on
+        if (state != _iceState) {
+            _iceState = state;
+            qCWarning(GstWhepSourceLog).noquote()
+                << "WHEP" << _stream << "ICE" << iceStateName(state) << "after" << _age.elapsed() << "ms";
+        }
         switch (state) {
             case GST_WEBRTC_ICE_CONNECTION_STATE_CONNECTED:
             case GST_WEBRTC_ICE_CONNECTION_STATE_COMPLETED:
-                _disconnected.stop();
-                if (!_connected) {
-                    _connected = true;
-                    qCInfo(GstWhepSourceLog).noquote()
-                        << "WHEP" << _stream << "connected after" << _age.elapsed() << "ms";
+                _loss.stop();
+                if (_connectedMs < 0) {
+                    _connectedMs = _age.elapsed();
+                    _requestPair();
                 }
                 break;
             case GST_WEBRTC_ICE_CONNECTION_STATE_DISCONNECTED:
-                if (_connected && !_disconnected.isActive()) {
-                    qCInfo(GstWhepSourceLog).noquote() << "WHEP" << _stream << "ICE disconnected";
-                    _disconnected.start();
+                if ((_connectedMs >= 0) && !_loss.isActive()) {
+                    _loseAfter(tr("connection lost"), kDisconnectedGraceMs);
                 }
                 break;
             case GST_WEBRTC_ICE_CONNECTION_STATE_FAILED:
-                // Before the first connection: the answer named only addresses or a UDP port this computer cannot reach
-                _fail(_connected ? tr("connection lost")
-                                 : tr("no media connection (ICE failed): the server's UDP port is not reachable"));
+                if (_connectedMs >= 0) {
+                    _loseAfter(tr("connection lost"), 0);
+                } else {
+                    // The answer named only addresses or a UDP port this computer cannot reach
+                    _fail(tr("no media connection (ICE failed): the server's UDP port is not reachable"));
+                }
                 break;
             default:
                 break;
         }
     }
 
-    void connectionFailed() { _fail(_connected ? tr("connection lost") : tr("no media connection (DTLS)")); }
+    void connectionFailed()
+    {
+        if (_connectedMs >= 0) {
+            _loseAfter(tr("connection lost"), 0);
+        } else {
+            _fail(tr("no media connection (DTLS)"));
+        }
+    }
+
+    void selectedPair(const QString& pair)
+    {
+        if (pair.isEmpty() && !_pairRetried) {
+            _pairRetried = true;
+            QTimer::singleShot(kPairRetryMs, this, &Session::_requestPair);
+            return;
+        }
+        qCWarning(GstWhepSourceLog).noquote()
+            << "WHEP" << _stream << "ICE pair" << (pair.isEmpty() ? QStringLiteral("unknown") : pair);
+    }
 
     void firstFrame()
     {
@@ -304,7 +358,7 @@ public:
     {
         _closing = true;
         _offerFallback.stop();
-        _disconnected.stop();
+        _loss.stop();
         _stats.stop();
         if (_postReply) {
             return;  // _postFinished goes on from here
@@ -380,14 +434,24 @@ private:
             return;
         }
 
-        qCInfo(GstWhepSourceLog).noquote()
-            << "WHEP" << _stream << "answer" << status << "after" << (_age.elapsed() - _postSentMs) << "ms, session"
-            << (_resource.isValid() ? _resource.path() : QStringLiteral("without address"));
         qCDebug(GstWhepSourceLog).noquote() << "WHEP answer:" << body;
         _answered = true;
 
+        const QString host = _endpoint.host();
+        const AnswerCandidates candidates = keepCandidatesOn(body, host);
+        const QString kept =
+            (candidates.onHost > 0)
+                ? QStringLiteral("ICE candidates: %1 of %2 kept, on %3")
+                      .arg(candidates.onHost)
+                      .arg(candidates.total)
+                      .arg(host)
+                : QStringLiteral("ICE candidates: none of %1 on %2, all kept").arg(candidates.total).arg(host);
+        qCWarning(GstWhepSourceLog).noquote()
+            << "WHEP" << _stream << "answer" << status << "after" << (_age.elapsed() - _postSentMs) << "ms, session"
+            << (_resource.isValid() ? _resource.path() : QStringLiteral("without address")) << "-" << kept;
+
         GstSDPMessage* sdp = nullptr;
-        if ((gst_sdp_message_new_from_text(body.constData(), &sdp) != GST_SDP_OK) || !sdp) {
+        if ((gst_sdp_message_new_from_text(candidates.sdp.constData(), &sdp) != GST_SDP_OK) || !sdp) {
             if (sdp) {
                 gst_sdp_message_free(sdp);
             }
@@ -426,6 +490,48 @@ private:
         if (!error.isEmpty()) {
             withSession(id, [error](Session& session) { session.remoteDescriptionFailed(error); });
         }
+    }
+
+    /// Ends the session after @p minDelayMs, or once kSettleMs have passed since the connection was made, whichever
+    /// is later, unless ICE connects again before
+    void _loseAfter(const QString& reason, int minDelayMs)
+    {
+        const qint64 settleLeft = kSettleMs - (_age.elapsed() - _connectedMs);
+        const int delayMs = static_cast<int>(qMax<qint64>(minDelayMs, settleLeft));
+        if (delayMs <= 0) {
+            _fail(reason);
+            return;
+        }
+        if (_loss.isActive() && (_loss.remainingTime() <= delayMs)) {
+            return;
+        }
+        _lossReason = reason;
+        _loss.start(delayMs);
+    }
+
+    void _requestPair()
+    {
+        GstElement* const webrtc = _elementRef();
+        if (!webrtc) {
+            return;
+        }
+        GstPromise* const promise = gst_promise_new_with_change_func(
+            &Session::_onPairStats, new quint64(_shared->id), [](gpointer id) { delete static_cast<quint64*>(id); });
+        g_signal_emit_by_name(webrtc, "get-stats", nullptr, promise);
+        gst_object_unref(webrtc);
+    }
+
+    static void _onPairStats(GstPromise* promise, gpointer data)
+    {
+        const quint64 id = *static_cast<quint64*>(data);
+        QString pair;
+        if (gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED) {
+            if (const GstStructure* const reply = gst_promise_get_reply(promise)) {
+                pair = _parseStats(reply).pair;
+            }
+        }
+        gst_promise_unref(promise);
+        withSession(id, [pair](Session& session) { session.selectedPair(pair); });
     }
 
     void _requestStats()
@@ -476,7 +582,9 @@ private:
     static StatsSample _parseStats(const GstStructure* reply)
     {
         StatsSample sample;
-        QHash<QString, QString> candidates;  // remote candidate id → "udp 10.0.0.1:8189"
+        QHash<QString, QString> candidates;  // candidate id → "udp 10.0.0.1:8189"
+        QHash<QString, QString> types;       // candidate id → "host", "srflx", ...
+        QString selectedLocal;
         QString selectedRemote;
         const int fields = gst_structure_n_fields(reply);
         for (int i = 0; i < fields; i++) {
@@ -522,19 +630,34 @@ private:
                     }
                     gst_structure_free(jitterBuffer);
                 }
-            } else if (type == GST_WEBRTC_STATS_REMOTE_CANDIDATE) {
+            } else if ((type == GST_WEBRTC_STATS_REMOTE_CANDIDATE) || (type == GST_WEBRTC_STATS_LOCAL_CANDIDATE)) {
                 guint port = 0;
                 (void) gst_structure_get_uint(stat, "port", &port);
-                candidates.insert(QString::fromUtf8(gst_structure_get_string(stat, "id")),
-                                  QStringLiteral("%1 %2:%3")
-                                      .arg(QString::fromUtf8(gst_structure_get_string(stat, "protocol")),
-                                           QString::fromUtf8(gst_structure_get_string(stat, "address")))
-                                      .arg(port));
+                const QString id = QString::fromUtf8(gst_structure_get_string(stat, "id"));
+                candidates.insert(id, QStringLiteral("%1 %2:%3")
+                                          .arg(QString::fromUtf8(gst_structure_get_string(stat, "protocol")),
+                                               QString::fromUtf8(gst_structure_get_string(stat, "address")))
+                                          .arg(port));
+                // A string in the GStreamer versions in use; anything else is left out
+                if (const gchar* const candidateType = gst_structure_get_string(stat, "candidate-type")) {
+                    types.insert(id, QString::fromUtf8(candidateType));
+                }
             } else if (type == GST_WEBRTC_STATS_CANDIDATE_PAIR) {
+                // webrtcbin reports the selected pair only
+                selectedLocal = QString::fromUtf8(gst_structure_get_string(stat, "local-candidate-id"));
                 selectedRemote = QString::fromUtf8(gst_structure_get_string(stat, "remote-candidate-id"));
             }
         }
         sample.path = candidates.value(selectedRemote, QStringLiteral("path unknown"));
+        if (candidates.contains(selectedLocal) && candidates.contains(selectedRemote)) {
+            const auto describe = [&candidates, &types](const QString& id) {
+                const QString type = types.value(id);
+                return type.isEmpty() ? candidates.value(id)
+                                      : QStringLiteral("%1 (%2)").arg(candidates.value(id), type);
+            };
+            sample.pair =
+                QStringLiteral("local %1 <-> remote %2").arg(describe(selectedLocal), describe(selectedRemote));
+        }
         return sample;
     }
 
@@ -545,7 +668,7 @@ private:
         }
         _failed = true;
         _offerFallback.stop();
-        _disconnected.stop();
+        _loss.stop();
         qCWarning(GstWhepSourceLog).noquote() << "WHEP" << _stream << "failed:" << reason;
         WebRtcVideoStatus::instance()->reportProblem(_stream, reason);
         if (GstElement* const webrtc = _elementRef()) {
@@ -591,12 +714,15 @@ private:
     double _rttMs = -1;
     QUrl _resource;
     QTimer _offerFallback;
-    QTimer _disconnected;
+    QTimer _loss;
+    QString _lossReason;
     QTimer _stats;
     QElapsedTimer _age;
     qint64 _postSentMs = 0;
+    qint64 _connectedMs = -1;  ///< When ICE first connected, by _age; -1 before
+    int _iceState = -1;
+    bool _pairRetried = false;
     bool _answered = false;
-    bool _connected = false;
     bool _failed = false;
     bool _closing = false;
 
@@ -880,6 +1006,34 @@ QString streamName(const QString& uri)
         path.remove(0, 1);
     }
     return path.isEmpty() ? endpointUrl(uri).host() : path;
+}
+
+AnswerCandidates keepCandidatesOn(const QByteArray& sdp, const QString& host)
+{
+    AnswerCandidates result;
+    result.sdp = sdp;
+    const QHostAddress hostAddress(host);
+    const QList<QByteArray> lines = sdp.split('\n');
+    QList<QByteArray> kept;
+    kept.reserve(lines.size());
+    for (const QByteArray& line : lines) {
+        if (!line.startsWith("a=candidate:")) {
+            kept.append(line);
+            continue;
+        }
+        result.total++;
+        // a=candidate:<foundation> <component> <transport> <priority> <address> <port> typ <type> ...
+        const QList<QByteArray> fields = line.mid(12).simplified().split(' ');
+        if (!hostAddress.isNull() && (fields.size() > 4) &&
+            QHostAddress(QString::fromLatin1(fields.at(4))).isEqual(hostAddress)) {
+            result.onHost++;
+            kept.append(line);
+        }
+    }
+    if (result.onHost > 0) {
+        result.sdp = kept.join('\n');
+    }
+    return result;
 }
 
 GstElement* createSource(const QString& uri, bool audio, unsigned latencyMs, bool dropLate)

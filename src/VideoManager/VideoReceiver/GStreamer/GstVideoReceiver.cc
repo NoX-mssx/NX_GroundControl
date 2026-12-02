@@ -38,6 +38,9 @@ namespace {
 constexpr qint64 kWhepNoFramesMs = 3000;
 // Until the first frame: the server starts an on-demand stream (HD) first, which takes 5–10 s
 constexpr qint64 kWhepFirstFrameMs = 20000;
+// For this long after the first frame a pause is waited out, as the WHEP session does after connecting: the server
+// may still be bringing the stream up
+constexpr qint64 kWhepSettleMs = 10000;
 // WebRTC reconnects at this fixed pace instead of the growing RTSP backoff
 constexpr int kWhepReconnectSec = 2;
 // kEosTimeoutNs: bus wait budget for EOS/ERROR during stop(); 3 s covers slow hw decoders.
@@ -170,6 +173,7 @@ void GstVideoReceiver::start(uint32_t timeout)
 
         _lastSourceFrameTime = 0;
         _lastSourceFrameMs = 0;
+        _firstSourceFrameMs = 0;
         _whepStartMs = 0;
         _lastKeyframeMs = 0;
         _behindMs.store(0, std::memory_order_relaxed);
@@ -468,6 +472,7 @@ void GstVideoReceiver::stop()
 
         _lastSourceFrameTime = 0;
         _lastSourceFrameMs = 0;
+        _firstSourceFrameMs = 0;
         _whepStartMs = 0;
         _lastKeyframeMs = 0;
 
@@ -789,7 +794,7 @@ void GstVideoReceiver::_watchdog()
             emit decoderStatsChanged();
         }
 
-        // WebRTC: no frames for 3 s once the stream ran, or none 20 s after the start
+        // WebRTC: no frames for 3 s once the stream ran past its first 10 s, or none 20 s after the start
         if (_isWhep) {
             const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
             if (_whepStartMs == 0) {
@@ -798,6 +803,12 @@ void GstVideoReceiver::_watchdog()
             const qint64 lastMs = _lastSourceFrameMs.load(std::memory_order_relaxed);
             const bool started = (lastMs != 0);
             const qint64 silentMs = nowMs - (started ? lastMs : _whepStartMs);
+            const bool settling =
+                started && ((nowMs - _firstSourceFrameMs.load(std::memory_order_relaxed)) < kWhepSettleMs);
+            if (settling) {
+                _checkCatchUp();
+                return;
+            }
             if (silentMs > (started ? kWhepNoFramesMs : kWhepFirstFrameMs)) {
 #ifdef QGC_GST_WHEP
                 const QString stream = GStreamer::Whep::streamName(_uri);
@@ -1512,8 +1523,11 @@ bool GstVideoReceiver::_addVideoSink(GstPad *pad)
 
 void GstVideoReceiver::_noteTeeFrame(const GstBuffer *buffer)
 {
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     _lastSourceFrameTime.store(QDateTime::currentSecsSinceEpoch(), std::memory_order_relaxed);
-    _lastSourceFrameMs.store(QDateTime::currentMSecsSinceEpoch(), std::memory_order_relaxed);
+    _lastSourceFrameMs.store(nowMs, std::memory_order_relaxed);
+    qint64 noFirstFrame = 0;
+    (void) _firstSourceFrameMs.compare_exchange_strong(noFirstFrame, nowMs, std::memory_order_relaxed);
     // Successful frame arrival: drop the reconnect backoff so the next failure starts at 1 s,
     // not minutes-into-the-curve. This probe runs on the streaming thread while the backoff
     // increment runs on the GUI thread; post the reset there too so all mutation of

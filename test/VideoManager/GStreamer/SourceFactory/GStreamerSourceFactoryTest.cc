@@ -381,6 +381,48 @@ void GStreamerTest::_testWhepUrls()
 #endif
 }
 
+void GStreamerTest::_testWhepAnswerCandidates()
+{
+#ifdef QGC_GST_WHEP
+    using namespace GStreamer::Whep;
+    // MediaMTX lists every interface of its machine; only the one the request went to is kept
+    const QByteArray answer = QByteArrayLiteral(
+        "v=0\r\n"
+        "o=- 1 1 IN IP4 127.0.0.1\r\n"
+        "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
+        "a=candidate:1 1 udp 2130706431 10.90.0.1 8189 typ host\r\n"
+        "a=candidate:2 1 udp 2130706431 10.20.7.1 8189 typ host\r\n"
+        "a=candidate:3 1 udp 2130706431 10.20.8.1 8189 typ host\r\n"
+        "a=candidate:4 1 udp 2130706431 2001:db8::7 8189 typ host\r\n"
+        "a=candidate:5 1 udp 1694498815 198.51.100.7 8189 typ srflx raddr 0.0.0.0 rport 8189\r\n"
+        "a=end-of-candidates\r\n");
+
+    const AnswerCandidates kept = keepCandidatesOn(answer, QStringLiteral("10.20.7.1"));
+    QCOMPARE(kept.total, 5);
+    QCOMPARE(kept.onHost, 1);
+    QVERIFY(kept.sdp.contains("a=candidate:2 1 udp 2130706431 10.20.7.1 8189 typ host\r\n"));
+    QVERIFY(!kept.sdp.contains("10.90.0.1"));
+    QVERIFY(!kept.sdp.contains("10.20.8.1"));
+    QVERIFY(!kept.sdp.contains("2001:db8::7"));
+    QVERIFY(!kept.sdp.contains("198.51.100.7"));
+    // Everything else stays, with its line ends
+    QVERIFY(kept.sdp.startsWith("v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n"));
+    QVERIFY(kept.sdp.endsWith("a=end-of-candidates\r\n"));
+
+    // No candidate on the host, or a host name: the answer goes as it came
+    const AnswerCandidates none = keepCandidatesOn(answer, QStringLiteral("10.20.9.1"));
+    QCOMPARE(none.total, 5);
+    QCOMPARE(none.onHost, 0);
+    QCOMPARE(none.sdp, answer);
+    QCOMPARE(keepCandidatesOn(answer, QStringLiteral("vps.example")).sdp, answer);
+
+    // IPv6 host, written another way
+    QCOMPARE(keepCandidatesOn(answer, QStringLiteral("2001:0db8:0:0:0:0:0:7")).onHost, 1);
+#else
+    QSKIP("built without WebRTC (WHEP)");
+#endif
+}
+
 void GStreamerTest::_testSourceFactoryWhepUsesWebrtcbin()
 {
 #ifdef QGC_GST_WHEP
