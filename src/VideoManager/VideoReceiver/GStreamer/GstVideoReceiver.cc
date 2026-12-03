@@ -2306,22 +2306,36 @@ GstPadProbeReturn GstVideoReceiver::_decoderKeyframeGate(GstPad *pad, GstPadProb
         return GST_PAD_PROBE_OK;
     }
 
-    if (!buf || GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_HEADER)) {
-        // Parameter sets are needed to decode the key frame itself.
+    if (!buf) {
+        return GST_PAD_PROBE_OK;
+    }
+
+    // A key frame opens the gate, also one that carries the parameter sets and is therefore flagged as a header
+    // too: h264parse puts them in front of every key frame of a WebRTC stream. Taken for parameter sets alone,
+    // those let only the key frames through, one picture a second until the fallback below.
+    if (!GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_DELTA_UNIT)) {
+        self->_decoderWaitsForKeyframe.store(false, std::memory_order_release);
+        qCDebug(GstVideoReceiverLog) << "Decoder starts at a key frame after skipping"
+                                     << self->_decoderGateDropped.load(std::memory_order_relaxed) << "frames"
+                                     << self->_uri;
+        return GST_PAD_PROBE_OK;
+    }
+
+    if (GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_HEADER)) {
+        // Parameter sets on their own are needed to decode the key frame itself.
         return GST_PAD_PROBE_OK;
     }
 
     // A stream that never flags key frames is let through after a while rather than kept black.
     static constexpr int kMaxFramesWithoutKeyframe = 250;
-    if (GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_DELTA_UNIT) &&
-        (self->_decoderGateDropped.fetch_add(1, std::memory_order_relaxed) < kMaxFramesWithoutKeyframe)) {
+    if (self->_decoderGateDropped.fetch_add(1, std::memory_order_relaxed) < kMaxFramesWithoutKeyframe) {
         self->_gateDroppedWindow.fetch_add(1, std::memory_order_relaxed);
         return GST_PAD_PROBE_DROP;
     }
 
     self->_decoderWaitsForKeyframe.store(false, std::memory_order_release);
-    qCDebug(GstVideoReceiverLog) << "Decoder starts at a key frame after skipping"
-                                 << self->_decoderGateDropped.load(std::memory_order_relaxed) << "frames" << self->_uri;
+    qCWarning(GstVideoReceiverLog) << "No key frame in" << kMaxFramesWithoutKeyframe
+                                   << "frames; the decoder starts without one" << self->name();
     return GST_PAD_PROBE_OK;
 }
 

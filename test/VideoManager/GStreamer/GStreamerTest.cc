@@ -565,6 +565,46 @@ void GStreamerTest::_testCreateVideoReceiver()
     QVERIFY(qobject_cast<GstVideoReceiver*>(receiver.get()));
 }
 
+void GStreamerTest::_testDecoderGateOpensOnKeyFrameWithParameterSets()
+{
+    std::unique_ptr<VideoReceiver> base(GStreamer::createVideoReceiver(nullptr));
+    auto* const receiver = qobject_cast<GstVideoReceiver*>(base.get());
+    QVERIFY(receiver);
+
+    // True when the gate lets a buffer with these flags through to the decoder
+    const auto passes = [receiver](guint flags) {
+        GstBuffer* const buffer = gst_buffer_new();
+        GST_BUFFER_FLAG_SET(buffer, flags);
+        GstPadProbeInfo info{};
+        info.type = GST_PAD_PROBE_TYPE_BUFFER;
+        info.data = buffer;
+        const GstPadProbeReturn result = GstVideoReceiver::_decoderKeyframeGate(nullptr, &info, receiver);
+        gst_buffer_unref(buffer);
+        return result == GST_PAD_PROBE_OK;
+    };
+
+    receiver->_decoderGateDropped.store(0);
+    receiver->_gateDroppedWindow.store(0);
+    receiver->_decoderWaitsForKeyframe.store(true);
+
+    QVERIFY(!passes(GST_BUFFER_FLAG_DELTA_UNIT));
+    QCOMPARE(receiver->_gateDroppedWindow.load(), 1);
+    // Parameter sets on their own reach the decoder and leave the gate waiting
+    QVERIFY(passes(GST_BUFFER_FLAG_DELTA_UNIT | GST_BUFFER_FLAG_HEADER));
+    QVERIFY(receiver->_decoderWaitsForKeyframe.load());
+    // A key frame that carries its parameter sets (WebRTC through h264parse) opens the gate
+    QVERIFY(passes(GST_BUFFER_FLAG_HEADER));
+    QVERIFY(!receiver->_decoderWaitsForKeyframe.load());
+    QVERIFY(passes(GST_BUFFER_FLAG_DELTA_UNIT));
+
+    // Lost packets: the gate waits for the next key frame again
+    QVERIFY(!passes(GST_BUFFER_FLAG_DELTA_UNIT | GST_BUFFER_FLAG_DISCONT));
+    QVERIFY(receiver->_decoderWaitsForKeyframe.load());
+    QVERIFY(!passes(GST_BUFFER_FLAG_DELTA_UNIT));
+    QVERIFY(passes(0));
+    QVERIFY(!receiver->_decoderWaitsForKeyframe.load());
+}
+
 void GStreamerTest::_testRecordingSinkAcceptsElementaryStreams_data()
 {
     QTest::addColumn<QString>("capsString");
@@ -841,6 +881,7 @@ QGC_GST_SKIP_TEST(_testEnvironmentSetup)
 QGC_GST_SKIP_TEST(_testWritePipelineDotReturnsEmptyOnWriteFailure)
 QGC_GST_SKIP_TEST(_testCompleteInit)
 QGC_GST_SKIP_TEST(_testCreateVideoReceiver)
+QGC_GST_SKIP_TEST(_testDecoderGateOpensOnKeyFrameWithParameterSets)
 
 void GStreamerTest::_testRecordingSinkAcceptsElementaryStreams_data()
 {
