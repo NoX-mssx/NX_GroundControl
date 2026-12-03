@@ -1121,7 +1121,7 @@ GstElement* createSource(const QString& uri, bool audio, unsigned latencyMs, boo
             if (!local.isNull() && (local.protocol() == QAbstractSocket::IPv4Protocol)) {
                 gboolean added = FALSE;
                 g_signal_emit_by_name(ice, "add-local-ip-address", local.toString().toUtf8().constData(), &added);
-                routedIce = (added == TRUE);
+                routedIce = (added != FALSE);
                 qCWarning(GstWhepSourceLog).noquote()
                     << "WHEP" << stream << "ICE on" << local.toString()
                     << (routedIce ? "only, the route to the server" : "could not be set; all addresses");
