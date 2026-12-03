@@ -31,6 +31,8 @@ struct _GstQgcVideoSinkBin
     gboolean qos;
     /// Proxied to the inner basesink's "processing-deadline" (ns); default matches the basesink default.
     guint64 processing_deadline;
+    /// Proxied to the inner basesink's "max-lateness" (ns); default matches the GstVideoSink default (20 ms).
+    gint64 max_lateness;
 };
 
 /// Returns the internal qgcqvideosink element, transfer-full (caller unrefs); NULL if not yet constructed.

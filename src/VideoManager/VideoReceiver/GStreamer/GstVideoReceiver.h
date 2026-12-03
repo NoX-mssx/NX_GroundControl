@@ -140,6 +140,18 @@ private:
     /// Reconnects a stream that stays behind live, which drops what waits upstream (worker thread)
     void _checkCatchUp();
 
+    /// The video sink lines frames up by their time stamps: outside low latency mode, when the settings ask for it
+    bool _syncsToClock() const { return (_buffer >= 0) && !_activeTuning.showImmediately; }
+
+    /// Video timing, logged every 5 s (_logVideoTiming): when each compressed frame reached the tee, by PTS
+    /// (streaming thread)
+    void _noteFrameArrival(const GstBuffer* buffer);
+    /// A decoded frame reaching the video sink: time since it reached the tee, and how far its time stamp is from
+    /// the pipeline clock (streaming thread)
+    void _noteFrameAtSink(GstPad* pad, const GstBuffer* buffer);
+    /// Logs and resets the timing window every 5 s (worker thread)
+    void _logVideoTiming();
+
     GstElement *_decoder = nullptr;
     Tuning _activeTuning;  ///< tuning() as it was when this pipeline started; only the worker thread touches it
     GstElement *_decoderValve = nullptr;
@@ -178,6 +190,32 @@ private:
     int _behindTicks = 0;                               ///< Watchdog ticks in a row behind by more than catchUpMs
     bool _behindReported = false;                       ///< "Not catching up while recording" was logged for this lag
     bool _recordingStopRequested = false;
+
+    struct FrameArrival
+    {
+        GstClockTime pts = GST_CLOCK_TIME_NONE;
+        qint64 us = 0;  ///< g_get_monotonic_time() at the tee
+    };
+
+    struct TimingWindow
+    {
+        qint64 frames = 0;      ///< frames at the sink
+        qint64 matched = 0;     ///< of them, found among _arrivals
+        qint64 inNxSumMs = 0;   ///< tee -> sink
+        qint64 inNxMaxMs = 0;
+        qint64 clocked = 0;     ///< frames with a running time
+        qint64 clockSumMs = 0;  ///< pipeline running time minus the frame's running time, at the sink
+        qint64 clockMinMs = 0;
+        qint64 clockMaxMs = 0;
+    };
+
+    QMutex _timingMutex;                          ///< _arrivals, _arrivalNext, _timing
+    static constexpr size_t kArrivalSlots = 256;  ///< Enough for a full decoder queue
+    FrameArrival _arrivals[kArrivalSlots]{};      ///< Last frames at the tee, a ring
+    size_t _arrivalNext = 0;
+    TimingWindow _timing;
+    qint64 _timingLoggedMs = 0;        ///< worker thread
+    quint64 _timingReplacedSeen = 0;   ///< "frames-replaced" of the video sink at the last log line
 
     mutable QMutex _decoderNameMutex;  // QString refcount isn't thread-safe across reader/writer threads
     QString _decoderName;

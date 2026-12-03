@@ -286,6 +286,79 @@ void GStreamerTest::_testAppsinkNonSquarePixels()
     gst_object_unref(pipeline);
 }
 
+void GStreamerTest::_testAppsinkNewestFrameOnly()
+{
+    GstElementFactory* guardFactory = gst_element_factory_find("qgcvideosinkbin");
+    if (!guardFactory) {
+        GStreamer::completeInit();
+    } else {
+        gst_object_unref(guardFactory);
+    }
+
+    // The GUI thread (this one) is busy while all ten frames are decoded: only the newest waits for it, so it shows
+    // one frame and the nine before it are counted as replaced, instead of all ten being shown late one after another
+    GError* error = nullptr;
+    GstElement* pipeline = gst_parse_launch(
+        "videotestsrc num-buffers=10 ! video/x-raw,format=I420,width=320,height=240,framerate=30/1 ! "
+        "qgcvideosinkbin name=sink",
+        &error);
+    if (error) {
+        const QString msg = QString::fromUtf8(error->message);
+        g_clear_error(&error);
+        QFAIL(qPrintable(QStringLiteral("Pipeline parse error: %1").arg(msg)));
+    }
+    QVERIFY2(pipeline, "Failed to create pipeline");
+
+    GstElement* sinkBin = gst_bin_get_by_name(GST_BIN(pipeline), "sink");
+    QVERIFY2(sinkBin, "Could not find 'sink' element");
+
+    QVideoSink videoSink;
+    QObject controllerOwner;
+    int frameCount = 0;
+    QObject::connect(&videoSink, &QVideoSink::videoFrameChanged, &controllerOwner,
+                     [&](const QVideoFrame&) { frameCount++; });
+    QVERIFY2(GStreamer::setupQVideoSinkElement(sinkBin, &videoSink, &controllerOwner),
+             "GStreamer::setupQVideoSinkElement() failed");
+
+    GstElement* inner = nullptr;
+    GstIterator* it = gst_bin_iterate_all_by_element_factory_name(GST_BIN(sinkBin), "qgcqvideosink");
+    GValue item = G_VALUE_INIT;
+    if (it && (gst_iterator_next(it, &item) == GST_ITERATOR_OK)) {
+        inner = GST_ELEMENT(g_value_dup_object(&item));
+        g_value_unset(&item);
+    }
+    if (it) {
+        gst_iterator_free(it);
+    }
+    gst_object_unref(sinkBin);
+    QVERIFY2(inner, "qgcqvideosink not found in the bin");
+
+    QVERIFY2(gst_element_set_state(pipeline, GST_STATE_PLAYING) != GST_STATE_CHANGE_FAILURE, "Pipeline failed to PLAY");
+    GstBus* bus = gst_element_get_bus(pipeline);
+    GstMessage* msg = gst_bus_timed_pop_filtered(bus, 10 * GST_SECOND,
+                                                 static_cast<GstMessageType>(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+    QVERIFY2(msg, "Pipeline timed out");
+    const bool eos = (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_EOS);
+    gst_message_unref(msg);
+    gst_object_unref(bus);
+
+    guint64 delivered = 0;
+    guint64 replaced = 0;
+    g_object_get(inner, "frames-delivered", &delivered, "frames-replaced", &replaced, nullptr);
+    gst_object_unref(inner);
+
+    QTRY_VERIFY_WITH_TIMEOUT(frameCount > 0, TestTimeout::mediumMs());
+    QCoreApplication::processEvents();
+
+    gst_element_set_state(pipeline, GST_STATE_NULL);
+    gst_object_unref(pipeline);
+
+    QVERIFY2(eos, "Pipeline errored");
+    QCOMPARE(delivered, static_cast<guint64>(10));
+    QCOMPARE(frameCount, 1);
+    QCOMPARE(replaced, static_cast<guint64>(9));
+}
+
 void GStreamerTest::_testAppsinkPtsAndColorimetry()
 {
     GstElementFactory* guardFactory = gst_element_factory_find("qgcvideosinkbin");
@@ -397,6 +470,14 @@ void GStreamerTest::_testQgcVideoSinkBinGpuZeroCopyProperty()
         QCOMPARE(sync, TRUE);
         QCOMPARE(qos, TRUE);
         QCOMPARE(processingDeadline, kUpdatedDeadline);
+
+        // max-lateness: GstVideoSink's 20 ms until set, then proxied
+        gint64 maxLateness = 0;
+        g_object_get(bin, "max-lateness", &maxLateness, NULL);
+        QCOMPARE(maxLateness, G_GINT64_CONSTANT(20000000));
+        g_object_set(bin, "max-lateness", G_GINT64_CONSTANT(50000000), NULL);
+        g_object_get(qvideosink, "max-lateness", &maxLateness, NULL);
+        QCOMPARE(maxLateness, G_GINT64_CONSTANT(50000000));
 
         GstIterator* it = gst_bin_iterate_elements(GST_BIN(bin));
         int elementCount = 0;

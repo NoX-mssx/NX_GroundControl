@@ -5996,8 +5996,8 @@
     <message>
       <extracomment>.QGC.MetaData.Facts[rtpJitterLatencyMs].longDesc</extracomment>
       <location filename="../src/Settings/Video.SettingsGroup.json" />
-      <source>Latency budget for the RTP jitter buffer (rtspsrc.latency / rtpjitterbuffer.latency). Lower = less glass-to-glass delay; higher = more headroom for packet reordering and retransmission. The default of 80 ms allows RFC 4588 retransmission to recover lost packets before the playout deadline; values &lt;40 ms effectively disable retransmission. Ignored when Low Latency Mode is enabled.</source>
-      <translation>Бюджет задержки для RTP jitter-буфера (rtspsrc.latency / rtpjitterbuffer.latency). Меньшее значение — меньшая задержка от камеры до экрана; большее — больший запас для переупорядочивания пакетов и повторной передачи. Значение по умолчанию 80 мс позволяет повторной передаче по RFC 4588 восстановить потерянные пакеты до дедлайна воспроизведения; значения &lt;40 мс фактически отключают повторную передачу. Игнорируется, если включён режим низкой задержки.</translation>
+      <source>Latency budget for the RTP jitter buffer (rtspsrc.latency / rtpjitterbuffer.latency). Lower = less glass-to-glass delay; higher = more headroom for packet reordering and retransmission. The default of 200 ms leaves room for RFC 4588 retransmission and for packets that arrive in bursts; while frames are shown as they arrive, an RTSP stream drops packets that would make the buffer longer than this, so the picture does not fall behind; values &lt;40 ms effectively disable retransmission. Ignored when Low Latency Mode is enabled.</source>
+      <translation>Бюджет задержки для RTP jitter-буфера (rtspsrc.latency / rtpjitterbuffer.latency). Меньшее значение — меньшая задержка от камеры до экрана; большее — больший запас для переупорядочивания пакетов и повторной передачи. Значение по умолчанию 200 мс оставляет запас для повторной передачи по RFC 4588 и для пакетов, приходящих пачками; пока кадры показываются сразу, поток RTSP выбрасывает пакеты, которые сделали бы буфер длиннее, поэтому картинка не отстаёт; значения &lt;40 мс фактически отключают повторную передачу. Игнорируется, если включён режим низкой задержки.</translation>
     </message>
     <message>
       <extracomment>.QGC.MetaData.Facts[rtpJitterLatencyMs].label</extracomment>
@@ -6201,8 +6201,8 @@
     <message>
       <extracomment>.QGC.MetaData.Facts[showFramesImmediately].longDesc</extracomment>
       <location filename="../src/Settings/Video.SettingsGroup.json" />
-      <source>The player does not line frames up by their time stamps. The delay is lower, but uneven arrival shows as uneven motion.</source>
-      <translation>Плеер не выравнивает кадры по их меткам времени. Задержка меньше, но неравномерный приход виден как неровное движение.</translation>
+      <source>The player does not line frames up by their time stamps. The delay is lower, but uneven arrival shows as uneven motion. When off, motion is even but the picture falls further behind for as long as the camera's clock runs fast of this computer's.</source>
+      <translation>Плеер не выравнивает кадры по их меткам времени. Задержка меньше, но неравномерный приход виден как неровное движение. Если выключено, движение ровнее, но картинка всё больше отстаёт, пока часы камеры спешат относительно часов этого компьютера.</translation>
     </message>
     <message>
       <extracomment>.QGC.MetaData.Facts[showFramesImmediately].label</extracomment>

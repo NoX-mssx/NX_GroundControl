@@ -625,9 +625,11 @@ GstElement* buildRtspSource(const QString& uri, const QUrl& sourceUrl, const Con
         : GST_RTSP_LOWER_TRANS_TCP;
 
     // do-retransmission forwards to rtspsrc's internal rtpjitterbuffer (added 1.6).
-    // NX: late packets are dropped only when DropOnLatency is asked for explicitly; low latency mode no
-    // longer drops them, because a dropped packet decodes as grey until the next key frame.
-    const gboolean dropOnLatency = (config.jitterBuffer == JitterBuffer::DropOnLatency) ? TRUE : FALSE;
+    // NX: the jitter buffer holds no more than its latency (Config::rtspDropOnLatency): what would make it longer is
+    // dropped. Over TCP nothing is lost on the way, so it only fills when the picture cannot keep up, and without the
+    // cap the picture would stay that far behind. A dropped packet shows as a damaged picture until the next key frame.
+    const gboolean dropOnLatency =
+        (config.rtspDropOnLatency || (config.jitterBuffer == JitterBuffer::DropOnLatency)) ? TRUE : FALSE;
     g_object_set(source, "location", cleanLocation.constData(), "latency", latencyMs, "do-rtcp", TRUE,
                  "do-retransmission", config.doRetransmission ? TRUE : FALSE, "tcp-timeout", kRtspTcpTimeoutUs,
                  "udp-reconnect", TRUE, "drop-on-latency", dropOnLatency, "retry", kRtspRetry, "protocols",

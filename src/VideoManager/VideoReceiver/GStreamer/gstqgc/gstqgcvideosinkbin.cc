@@ -20,6 +20,7 @@ enum
     PROP_SYNC,
     PROP_QOS,
     PROP_PROCESSING_DEADLINE,
+    PROP_MAX_LATENESS,
     PROP_LAST
 };
 
@@ -207,6 +208,12 @@ static void gst_qgc_video_sink_bin_class_init(GstQgcVideoSinkBinClass* klass)
         "Proxied to the inner basesink: maximum buffer processing time in nanoseconds.", 0, G_MAXUINT64,
         G_GUINT64_CONSTANT(20000000), (GParamFlags) (G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
+    // GstVideoSink's own default (20 ms); only used while syncing
+    properties[PROP_MAX_LATENESS] = g_param_spec_int64(
+        "max-lateness", "Max lateness",
+        "Proxied to the inner basesink: a frame later than this (ns) is dropped when syncing; -1 shows every frame.",
+        -1, G_MAXINT64, G_GINT64_CONSTANT(20000000), (GParamFlags) (G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
+
     g_object_class_install_properties(object_class, PROP_LAST, properties);
 
     gst_element_class_add_static_pad_template(GST_ELEMENT_CLASS(klass), &sink_factory);
@@ -228,6 +235,7 @@ static void gst_qgc_video_sink_bin_init(GstQgcVideoSinkBin* self)
     self->sync = FALSE;
     self->qos = FALSE;
     self->processing_deadline = G_GUINT64_CONSTANT(20000000);
+    self->max_lateness = G_GINT64_CONSTANT(20000000);
 }
 
 // Probe: caller override → SoC-native (imxvideoconvert_g2d/nvvidconv) → videoconvertscale (videoconvert ! videoscale
@@ -403,7 +411,7 @@ static void gst_qgc_video_sink_bin_setup(GstQgcVideoSinkBin* self)
         return;
     }
     g_object_set(videosink, "active", (gboolean) TRUE, "sync", (gboolean) self->sync, "qos", (gboolean) self->qos,
-                 "processing-deadline", self->processing_deadline, NULL);
+                 "processing-deadline", self->processing_deadline, "max-lateness", self->max_lateness, NULL);
 
     GstElement* capsf = gst_element_factory_make("capsfilter", "qgc-format-filter");
     if (!capsf) {
@@ -497,6 +505,11 @@ static void gst_qgc_video_sink_bin_set_property(GObject* object, guint prop_id, 
             if (self->videosink)
                 g_object_set(self->videosink, "processing-deadline", self->processing_deadline, NULL);
             break;
+        case PROP_MAX_LATENESS:
+            self->max_lateness = g_value_get_int64(value);
+            if (self->videosink)
+                g_object_set(self->videosink, "max-lateness", self->max_lateness, NULL);
+            break;
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID(object, prop_id, pspec);
             break;
@@ -527,6 +540,9 @@ static void gst_qgc_video_sink_bin_get_property(GObject* object, guint prop_id, 
             break;
         case PROP_PROCESSING_DEADLINE:
             g_value_set_uint64(value, self->processing_deadline);
+            break;
+        case PROP_MAX_LATENESS:
+            g_value_set_int64(value, self->max_lateness);
             break;
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID(object, prop_id, pspec);

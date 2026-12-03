@@ -1,6 +1,7 @@
 #include "gstqgcqvideosink.h"
 
 #include <QtCore/QMetaObject>
+#include <QtCore/QMutex>
 #include <QtCore/QPointer>
 #include <QtMultimedia/QVideoFrame>
 #include <QtMultimedia/QVideoFrameFormat>
@@ -18,12 +19,25 @@
 #endif
 
 #include <atomic>
+#include <memory>
 
 QGC_LOGGING_CATEGORY(GstQgcQVideoSinkLog, "Video.GStreamer.QgcQVideoSink")
 
 #define GST_CAT_DEFAULT gst_qgc_debug
 
 namespace {
+
+/// The frame waiting for the GUI thread. At most one is posted there at a time; a newer frame replaces one the GUI
+/// thread has not taken yet, so a GUI thread that falls behind drops frames instead of showing them ever later.
+/// Shared with the posted call, which may run after the element is gone.
+struct PendingFrame
+{
+    QMutex mutex;
+    QVideoFrame frame;
+    bool waiting = false;  ///< frame is set and not taken yet
+    bool posted = false;   ///< a call to take it is queued on the GUI thread
+    quint64 epoch = 0;     ///< bumped when the QVideoSink changes: a call queued for the old one takes nothing
+};
 
 /// Non-POD state hung off the GObject instance via `priv`. Owned, new'd in instance_init,
 /// delete'd in finalize.
@@ -41,6 +55,9 @@ struct PrivState
     // Per-element render counter (read via `frames-delivered`) so multi-receiver setups
     // don't see a shared process-global total.
     std::atomic<quint64> delivered_frames{0};
+    // Frames a newer one replaced before the GUI thread took them (read via `frames-replaced`)
+    std::atomic<quint64> replaced_frames{0};
+    std::shared_ptr<PendingFrame> pending = std::make_shared<PendingFrame>();
     // Negotiated caps held from set_caps; avoids per-frame allocation and preserves DRM modifiers.
     GstCaps* cached_caps{nullptr};
 #if defined(QGC_HAS_ANY_GPU_PATH)
@@ -68,17 +85,64 @@ QPointer<QVideoSink> snapshot_sink(GstQgcQVideoSink* self, HwVideoBufferContext*
     return out;
 }
 
-/// Re-checks `qvideosink` and posts the frame while holding GST_OBJECT_LOCK. The controller
-/// clears the property under the same lock (destroyed-handler/setVideoSink on the GUI thread),
-/// so the clear cannot interleave between the null-check and the event post; any event posted
-/// while the destroyed-handler blocks here is purged by ~QObject's removePostedEvents.
-void push_frame_queued(GstQgcQVideoSink* self, QVideoFrame&& frame)
+/// Hands the frame to the GUI thread, newest only (PendingFrame). Re-checks `qvideosink` and posts while holding
+/// GST_OBJECT_LOCK. The controller clears the property under the same lock (destroyed-handler/setVideoSink on the
+/// GUI thread), so the clear cannot interleave between the null-check and the event post; any event posted while
+/// the destroyed-handler blocks here is purged by ~QObject's removePostedEvents.
+void push_frame_latest(GstQgcQVideoSink* self, QVideoFrame&& frame)
 {
+    PrivState* const p = priv_of(self);
     GST_OBJECT_LOCK(self);
     if (QVideoSink* sink = static_cast<QVideoSink*>(self->qvideosink)) {
-        QMetaObject::invokeMethod(sink, &QVideoSink::setVideoFrame, Qt::QueuedConnection, std::move(frame));
+        const std::shared_ptr<PendingFrame> pending = p->pending;
+        bool post = false;
+        quint64 epoch = 0;
+        {
+            QMutexLocker locker(&pending->mutex);
+            if (pending->waiting) {
+                p->replaced_frames.fetch_add(1, std::memory_order_relaxed);
+            }
+            pending->frame = std::move(frame);
+            pending->waiting = true;
+            post = !pending->posted;
+            pending->posted = true;
+            epoch = pending->epoch;
+        }
+        if (post) {
+            QMetaObject::invokeMethod(
+                sink,
+                [sink, pending, epoch]() {
+                    QVideoFrame next;
+                    {
+                        QMutexLocker locker(&pending->mutex);
+                        if (pending->epoch != epoch) {
+                            return;  // queued for a QVideoSink that has been replaced
+                        }
+                        pending->posted = false;
+                        if (!pending->waiting) {
+                            return;
+                        }
+                        next = std::move(pending->frame);
+                        pending->frame = QVideoFrame();
+                        pending->waiting = false;
+                    }
+                    sink->setVideoFrame(next);
+                },
+                Qt::QueuedConnection);
+        }
     }
     GST_OBJECT_UNLOCK(self);
+}
+
+/// Drops the waiting frame and forgets a queued call: the QVideoSink changed, and a call queued for the old one is
+/// either purged with it or takes nothing. Called with GST_OBJECT_LOCK held.
+void reset_pending(PrivState* p)
+{
+    QMutexLocker locker(&p->pending->mutex);
+    p->pending->frame = QVideoFrame();
+    p->pending->waiting = false;
+    p->pending->posted = false;
+    p->pending->epoch++;
 }
 
 }  // namespace
@@ -97,6 +161,7 @@ enum
     PROP_FRAMES_INPUT,
     PROP_FRAMES_DROPPED,
     PROP_FRAMES_DELIVERED,
+    PROP_FRAMES_REPLACED,
 };
 
 G_DEFINE_FINAL_TYPE(GstQgcQVideoSink, gst_qgc_q_video_sink, GST_TYPE_VIDEO_SINK)
@@ -147,6 +212,7 @@ static void gst_qgc_q_video_sink_set_property(GObject* obj, guint id, const GVal
             // Reset PTS guard on sink swap so a new sink doesn't see a stale last_pts_ns
             // from the previous sink and erroneously drop the first frames.
             priv_of(self)->last_pts_ns.store(-1, std::memory_order_relaxed);
+            reset_pending(priv_of(self));
             break;
         }
         case PROP_ACTIVE:
@@ -185,6 +251,9 @@ static void gst_qgc_q_video_sink_get_property(GObject* obj, guint id, GValue* va
             break;
         case PROP_FRAMES_DELIVERED:
             g_value_set_uint64(val, priv_of(self)->delivered_frames.load(std::memory_order_relaxed));
+            break;
+        case PROP_FRAMES_REPLACED:
+            g_value_set_uint64(val, priv_of(self)->replaced_frames.load(std::memory_order_relaxed));
             break;
         default:
             G_OBJECT_WARN_INVALID_PROPERTY_ID(obj, id, pspec);
@@ -390,7 +459,7 @@ static GstFlowReturn gst_qgc_q_video_sink_show_frame(GstVideoSink* vsink, GstBuf
     if (hasPts) {
         p->last_pts_ns.store(pts, std::memory_order_release);
     }
-    push_frame_queued(self, std::move(mapped.frame));
+    push_frame_latest(self, std::move(mapped.frame));
     return GST_FLOW_OK;
 }
 
@@ -455,6 +524,13 @@ static void gst_qgc_q_video_sink_class_init(GstQgcQVideoSinkClass* klass)
         g_param_spec_uint64("frames-delivered", "Frames delivered",
                             "Buffers that survived every drop check and were queued to the QVideoSink. "
                             "Per-element — the GUI controller reads this for the QML frameCount.",
+                            0, G_MAXUINT64, 0, (GParamFlags) (G_PARAM_READABLE | G_PARAM_STATIC_STRINGS)));
+
+    g_object_class_install_property(
+        gobject_class, PROP_FRAMES_REPLACED,
+        g_param_spec_uint64("frames-replaced", "Frames replaced",
+                            "Delivered frames a newer one replaced before the GUI thread showed them: only the "
+                            "newest frame waits for the GUI thread.",
                             0, G_MAXUINT64, 0, (GParamFlags) (G_PARAM_READABLE | G_PARAM_STATIC_STRINGS)));
 
     gst_element_class_set_static_metadata(element_class, "QGC QVideoSink", "Sink/Video",

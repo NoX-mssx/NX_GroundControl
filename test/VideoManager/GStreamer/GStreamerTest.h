@@ -32,6 +32,7 @@ private slots:
     void _testAppsinkFrameDelivery();
     void _testAppsinkYuvPassthrough();
     void _testAppsinkNonSquarePixels();
+    void _testAppsinkNewestFrameOnly();
     void _testAppsinkPtsAndColorimetry();
     void _testQgcVideoSinkBinGpuZeroCopyProperty();
     void _testQgcVideoSinkBinRejectsFailedAdopt();
@@ -88,6 +89,7 @@ private slots:
     void _testSourceFactoryJitterBufferNone();
     void _testSourceFactoryNoRetransmission();
     void _testSourceFactoryRtspExcludesStaticJitterBuffer();
+    void _testSourceFactoryRtspKeepsLive();
     void _testSourceFactoryRejectsBadUri();
     void _testSourceFactoryTcpMpegTs();
     void _testSourceFactoryRejectsBadTcpUri();

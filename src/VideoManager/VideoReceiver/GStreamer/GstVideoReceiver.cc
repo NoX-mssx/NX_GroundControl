@@ -207,6 +207,13 @@ void GstVideoReceiver::start(uint32_t timeout)
         _behindMs.store(0, std::memory_order_relaxed);
         _behindTicks = 0;
         _behindReported = false;
+        {
+            QMutexLocker locker(&_timingMutex);
+            std::fill(std::begin(_arrivals), std::end(_arrivals), FrameArrival());
+            _arrivalNext = 0;
+            _timing = TimingWindow();
+        }
+        _timingLoggedMs = 0;
 
         _teeProbeId = gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, _teeProbe, this, nullptr);
         gst_clear_object(&pad);
@@ -288,6 +295,7 @@ void GstVideoReceiver::start(uint32_t timeout)
         sourceConfig.srtLatencyMs = _activeTuning.srtLatencyMs;
         sourceConfig.webrtcLatencyMs = _activeTuning.webrtcLatencyMs;
         sourceConfig.rtspUdp = _activeTuning.rtspUdp;
+        sourceConfig.rtspDropOnLatency = !_syncsToClock();
         sourceConfig.audio = audioEnabled();
         sourceConfig.audioMuted = audioMuted();
         _source = GStreamer::SourceFactory::create(_uri, sourceConfig);
@@ -821,6 +829,8 @@ void GstVideoReceiver::_watchdog()
         if (_qosStatsDirty.exchange(false, std::memory_order_acq_rel)) {
             emit decoderStatsChanged();
         }
+
+        _logVideoTiming();
 
         // WebRTC: no frames for 3 s once the stream ran past its first 10 s, or none 20 s after the start
         if (_isWhep) {
@@ -1443,9 +1453,15 @@ void GstVideoReceiver::_ensureVideoSinkInPipeline()
         return;
     }
 
-    g_object_set(_videoSink,
-                 "sync", (_buffer >= 0) && !_activeTuning.showImmediately,
-                 NULL);
+    // NX: a live camera is shown as it is decoded by default. Lining frames up by the camera's time stamps lets the
+    // picture fall further behind for as long as the camera's clock runs fast of this computer's (1 % is 36 s an
+    // hour), and nothing drains that. When the setting asks for it anyway, frames more than 50 ms late are dropped
+    // and QoS events go upstream.
+    const gboolean sync = _syncsToClock() ? TRUE : FALSE;
+    g_object_set(_videoSink, "sync", sync, "qos", sync, NULL);
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(_videoSink), "max-lateness")) {
+        g_object_set(_videoSink, "max-lateness", static_cast<gint64>(50 * GST_MSECOND), NULL);
+    }
 
     (void) gst_object_ref(_videoSink);
     (void) gst_bin_add(GST_BIN(_pipeline), _videoSink);
@@ -1551,6 +1567,7 @@ bool GstVideoReceiver::_addVideoSink(GstPad *pad)
 
 void GstVideoReceiver::_noteTeeFrame(const GstBuffer *buffer)
 {
+    _noteFrameArrival(buffer);
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     _lastSourceFrameTime.store(QDateTime::currentSecsSinceEpoch(), std::memory_order_relaxed);
     _lastSourceFrameMs.store(nowMs, std::memory_order_relaxed);
@@ -1606,6 +1623,148 @@ void GstVideoReceiver::_noteVideoSinkFrame()
         qCDebug(GstVideoReceiverLog) << "Decoding started";
         emit decodingChanged(_decoding);
     }
+}
+
+void GstVideoReceiver::_noteFrameArrival(const GstBuffer* buffer)
+{
+    if (!buffer || !GST_BUFFER_PTS_IS_VALID(buffer)) {
+        return;
+    }
+    QMutexLocker locker(&_timingMutex);
+    _arrivals[_arrivalNext] = FrameArrival{GST_BUFFER_PTS(buffer), g_get_monotonic_time()};
+    _arrivalNext = (_arrivalNext + 1) % kArrivalSlots;
+}
+
+void GstVideoReceiver::_noteFrameAtSink(GstPad* pad, const GstBuffer* buffer)
+{
+    if (!pad || !buffer || !GST_BUFFER_PTS_IS_VALID(buffer)) {
+        return;
+    }
+    const GstClockTime pts = GST_BUFFER_PTS(buffer);
+    const qint64 nowUs = g_get_monotonic_time();
+
+    // The frame's running time against the pipeline's: below zero the frame is early, above it late. The sink, when
+    // it syncs, shows the frame at its running time plus the pipeline latency.
+    bool haveClock = false;
+    qint64 clockMs = 0;
+    if (GstElement* const sink = gst_pad_get_parent_element(pad)) {
+        GstClock* const clock = gst_element_get_clock(sink);
+        GstEvent* const segmentEvent = gst_pad_get_sticky_event(pad, GST_EVENT_SEGMENT, 0);
+        if (clock && segmentEvent) {
+            const GstSegment* segment = nullptr;
+            gst_event_parse_segment(segmentEvent, &segment);
+            const GstClockTime running = gst_segment_to_running_time(segment, GST_FORMAT_TIME, pts);
+            const GstClockTime now = gst_clock_get_time(clock);
+            const GstClockTime base = gst_element_get_base_time(sink);
+            if (GST_CLOCK_TIME_IS_VALID(running) && GST_CLOCK_TIME_IS_VALID(base) && (now >= base)) {
+                clockMs = GST_CLOCK_DIFF(running, now - base) / static_cast<GstClockTimeDiff>(GST_MSECOND);
+                haveClock = true;
+            }
+        }
+        if (segmentEvent) {
+            gst_event_unref(segmentEvent);
+        }
+        if (clock) {
+            gst_object_unref(clock);
+        }
+        gst_object_unref(sink);
+    }
+
+    QMutexLocker locker(&_timingMutex);
+    TimingWindow& window = _timing;
+    window.frames++;
+    if (haveClock) {
+        const bool first = (window.clocked == 0);
+        window.clocked++;
+        window.clockSumMs += clockMs;
+        window.clockMinMs = first ? clockMs : std::min(window.clockMinMs, clockMs);
+        window.clockMaxMs = first ? clockMs : std::max(window.clockMaxMs, clockMs);
+    }
+    // Newest first: the frame has usually just left the decoder
+    for (size_t i = 1; i <= kArrivalSlots; i++) {
+        const FrameArrival& arrival = _arrivals[(_arrivalNext + kArrivalSlots - i) % kArrivalSlots];
+        if (arrival.pts == pts) {
+            const qint64 inNxMs = (nowUs - arrival.us) / 1000;
+            window.matched++;
+            window.inNxSumMs += inNxMs;
+            window.inNxMaxMs = std::max(window.inNxMaxMs, inNxMs);
+            break;
+        }
+    }
+}
+
+void GstVideoReceiver::_logVideoTiming()
+{
+    static constexpr qint64 kTimingLogMs = 5000;
+
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (_timingLoggedMs == 0) {
+        _timingLoggedMs = nowMs;
+        return;
+    }
+    const qint64 elapsedMs = nowMs - _timingLoggedMs;
+    if (elapsedMs < kTimingLogMs) {
+        return;
+    }
+    _timingLoggedMs = nowMs;
+
+    TimingWindow window;
+    {
+        QMutexLocker locker(&_timingMutex);
+        window = _timing;
+        _timing = TimingWindow();
+    }
+    if (!_pipeline || !_videoSink || (window.frames == 0)) {
+        return;
+    }
+
+    gboolean sync = FALSE;
+    g_object_get(_videoSink, "sync", &sync, nullptr);
+    GstClockTime latency = 0;
+    GstQuery* const query = gst_query_new_latency();
+    if (gst_element_query(_pipeline, query)) {
+        gst_query_parse_latency(query, nullptr, &latency, nullptr);
+    }
+    gst_query_unref(query);
+    const qint64 latencyMs = GST_CLOCK_TIME_IS_VALID(latency) ? static_cast<qint64>(latency / GST_MSECOND) : 0;
+
+    // Frames the GUI thread did not get to: only the newest one waits for it
+    quint64 replaced = 0;
+    if (GST_IS_BIN(_videoSink)) {
+        GstIterator* const it = gst_bin_iterate_all_by_element_factory_name(GST_BIN(_videoSink), "qgcqvideosink");
+        GValue item = G_VALUE_INIT;
+        if (it && (gst_iterator_next(it, &item) == GST_ITERATOR_OK)) {
+            g_object_get(g_value_get_object(&item), "frames-replaced", &replaced, nullptr);
+            g_value_unset(&item);
+        }
+        if (it) {
+            gst_iterator_free(it);
+        }
+    }
+    const quint64 replacedNow = (replaced >= _timingReplacedSeen) ? (replaced - _timingReplacedSeen) : replaced;
+    _timingReplacedSeen = replaced;
+
+    const qint64 clockAvgMs = (window.clocked > 0) ? (window.clockSumMs / window.clocked) : 0;
+    const qint64 inNxAvgMs = (window.matched > 0) ? (window.inNxSumMs / window.matched) : -1;
+    // A syncing sink holds each frame until its running time plus the latency
+    const qint64 screenAvgMs =
+        (inNxAvgMs < 0) ? -1 : (inNxAvgMs + (sync ? std::max<qint64>(0, latencyMs - clockAvgMs) : 0));
+    const QString label = QStringLiteral("%1 %2").arg(name(), QUrl(_uri).toDisplayString(QUrl::RemoveUserInfo));
+    qCWarning(GstVideoReceiverLog).noquote()
+        << QStringLiteral(
+               "Video timing %1: %2 fps; tee->screen avg %3 ms (tee->sink avg %4, max %5 ms); frame time vs "
+               "clock avg %6 ms (%7..%8); sync %9, latency %10 ms; frames the GUI skipped %11")
+               .arg(label)
+               .arg(static_cast<double>(window.frames) * 1000.0 / static_cast<double>(elapsedMs), 0, 'f', 1)
+               .arg(screenAvgMs)
+               .arg(inNxAvgMs)
+               .arg(window.inNxMaxMs)
+               .arg(clockAvgMs)
+               .arg(window.clockMinMs)
+               .arg(window.clockMaxMs)
+               .arg(sync ? QStringLiteral("on") : QStringLiteral("off"))
+               .arg(latencyMs)
+               .arg(replacedNow);
 }
 
 void GstVideoReceiver::_noteEndOfStream()
@@ -2049,7 +2208,6 @@ GstPadProbeReturn GstVideoReceiver::_teeProbe(GstPad *pad, GstPadProbeInfo *info
 
 GstPadProbeReturn GstVideoReceiver::_videoSinkProbe(GstPad *pad, GstPadProbeInfo *info, gpointer user_data)
 {
-    Q_UNUSED(pad); Q_UNUSED(info)
 
     if (user_data) {
         GstVideoReceiver *pThis = static_cast<GstVideoReceiver*>(user_data);
@@ -2083,6 +2241,7 @@ GstPadProbeReturn GstVideoReceiver::_videoSinkProbe(GstPad *pad, GstPadProbeInfo
         }
 
         pThis->_noteVideoSinkFrame();
+        pThis->_noteFrameAtSink(pad, gst_pad_probe_info_get_buffer(info));
     }
 
     return GST_PAD_PROBE_OK;

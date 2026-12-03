@@ -135,6 +135,56 @@ void GStreamerTest::_testSourceFactoryRtspExcludesStaticJitterBuffer()
              "rtspsrc owns its internal jitterbuffer; the factory must not add a second one");
 }
 
+void GStreamerTest::_testSourceFactoryRtspKeepsLive()
+{
+    GstElementFactory* factory = gst_element_factory_find("rtspsrc");
+    if (!factory) {
+        QSKIP("rtspsrc plugin unavailable");
+    }
+    gst_object_unref(factory);
+
+    // A buffered jitter buffer, as outside low latency mode, and frames shown as they come: the cap on its length holds
+    GStreamer::SourceFactory::Config config;
+    config.jitterBuffer = GStreamer::SourceFactory::JitterBuffer::Buffered;
+    config.latencyMs = 200;
+
+    GstElement* bin = GStreamer::SourceFactory::create(QStringLiteral("rtsp://127.0.0.1:8554/test"), config);
+    QVERIFY(bin);
+    const auto cleanup = qScopeGuard([&] { gst_object_unref(bin); });
+
+    GstElement* rtspsrc = findChildByFactoryName(bin, "rtspsrc");
+    QVERIFY(rtspsrc);
+    guint latency = 0;
+    gboolean dropOnLatency = FALSE;
+    g_object_get(rtspsrc, "latency", &latency, "drop-on-latency", &dropOnLatency, nullptr);
+    QCOMPARE(latency, 200u);
+    QVERIFY2(dropOnLatency, "the jitter buffer must not grow past its latency when the picture falls behind");
+
+    GParamSpec* const protocolsSpec = g_object_class_find_property(G_OBJECT_GET_CLASS(rtspsrc), "protocols");
+    QVERIFY(protocolsSpec);
+    GValue protocols = G_VALUE_INIT;
+    g_value_init(&protocols, G_PARAM_SPEC_VALUE_TYPE(protocolsSpec));
+    g_object_get_property(G_OBJECT(rtspsrc), "protocols", &protocols);
+    const guint actual = g_value_get_flags(&protocols);
+    g_value_unset(&protocols);
+    auto* const flags = static_cast<GFlagsClass*>(g_type_class_ref(G_PARAM_SPEC_VALUE_TYPE(protocolsSpec)));
+    const GFlagsValue* const tcp = g_flags_get_value_by_nick(flags, "tcp");
+    const guint expected = tcp ? tcp->value : 0u;
+    g_type_class_unref(flags);
+    QVERIFY(expected != 0u);
+    QCOMPARE(actual, expected);
+
+    // Frames lined up by time stamps: no cap, or a camera clock that runs fast would lose most frames
+    config.rtspDropOnLatency = false;
+    GstElement* syncedBin = GStreamer::SourceFactory::create(QStringLiteral("rtsp://127.0.0.1:8554/test"), config);
+    QVERIFY(syncedBin);
+    const auto syncedCleanup = qScopeGuard([&] { gst_object_unref(syncedBin); });
+    GstElement* syncedRtspsrc = findChildByFactoryName(syncedBin, "rtspsrc");
+    QVERIFY(syncedRtspsrc);
+    g_object_get(syncedRtspsrc, "drop-on-latency", &dropOnLatency, nullptr);
+    QCOMPARE(dropOnLatency, FALSE);
+}
+
 void GStreamerTest::_testSourceFactoryRejectsBadUri()
 {
     ignoreLogMessage("Video.GStreamer.GstSourceFactory", QtCriticalMsg,

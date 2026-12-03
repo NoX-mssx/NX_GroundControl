@@ -187,12 +187,12 @@
         {
             "name": "rtpJitterLatencyMs",
             "shortDesc": "RTP jitter-buffer playout latency (ms).",
-            "longDesc": "Latency budget for the RTP jitter buffer (rtspsrc.latency / rtpjitterbuffer.latency). Lower = less glass-to-glass delay; higher = more headroom for packet reordering and retransmission. The default of 80 ms allows RFC 4588 retransmission to recover lost packets before the playout deadline; values <40 ms effectively disable retransmission. Ignored when Low Latency Mode is enabled.",
+            "longDesc": "Latency budget for the RTP jitter buffer (rtspsrc.latency / rtpjitterbuffer.latency). Lower = less glass-to-glass delay; higher = more headroom for packet reordering and retransmission. The default of 200 ms leaves room for RFC 4588 retransmission and for packets that arrive in bursts; while frames are shown as they arrive, an RTSP stream drops packets that would make the buffer longer than this, so the picture does not fall behind; values <40 ms effectively disable retransmission. Ignored when Low Latency Mode is enabled.",
             "type": "uint32",
             "min": 0,
             "max": 2000,
             "units": "ms",
-            "default": 80,
+            "default": 200,
             "label": "RTP jitter latency",
             "keywords": "rtp,jitter,latency,rtsp,rtx,retransmission,advanced"
         },
@@ -223,9 +223,9 @@
         {
             "name": "showFramesImmediately",
             "shortDesc": "Show every frame as soon as it arrives.",
-            "longDesc": "The player does not line frames up by their time stamps. The delay is lower, but uneven arrival shows as uneven motion.",
+            "longDesc": "The player does not line frames up by their time stamps. The delay is lower, but uneven arrival shows as uneven motion. When off, motion is even but the picture falls further behind for as long as the camera's clock runs fast of this computer's.",
             "type": "bool",
-            "default": false,
+            "default": true,
             "label": "Show frames immediately",
             "keywords": "sync,latency,advanced"
         },

@@ -32,6 +32,11 @@ struct Config
     int webrtcLatencyMs = 150;
     /// RTSP over UDP with TCP as fallback. When false the picture is carried inside the RTSP TCP connection.
     bool rtspUdp = false;
+    /// RTSP: the jitter buffer drops what would make it longer than its latency, so a picture that cannot keep up
+    /// does not fall further behind. Turn off when the picture is lined up by the camera's time stamps: with a
+    /// camera clock that runs fast it would drop most frames there, and the catch-up reconnect would no longer see
+    /// the lag. JitterBuffer::DropOnLatency drops regardless.
+    bool rtspDropOnLatency = true;
 };
 
 /// Name of the `volume` element in the audio branch, for changing mute on a running pipeline.
