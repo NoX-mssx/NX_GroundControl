@@ -35,8 +35,10 @@
 QGC_LOGGING_CATEGORY(GstVideoReceiverLog, "Video.GStreamer.GstVideoReceiver")
 
 namespace {
-// WebRTC (WHEP): a stream that gave frames and stops for this long is opened again
-constexpr qint64 kWhepNoFramesMs = 3000;
+// WebRTC (WHEP): a stream that gave frames and stops for this long is opened again. A shorter pause is waited out
+// in the same session, as a browser does: the picture comes back with the next key frame, while a new session
+// takes seconds to set up. A session the server ends or that fails is opened again at once (GstWhepSource).
+constexpr qint64 kWhepNoFramesMs = 10000;
 // Until the first frame: the server starts an on-demand stream (HD) first, which takes 5–10 s
 constexpr qint64 kWhepFirstFrameMs = 20000;
 // For this long after the first frame a pause is waited out, as the WHEP session does after connecting: the server

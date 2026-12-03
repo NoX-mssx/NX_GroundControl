@@ -26741,6 +26741,11 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>no video %1 s after connecting</source>
       <translation>нет видео через %1 с после подключения</translation>
     </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>the server ended the session</source>
+      <translation>сервер завершил сеанс</translation>
+    </message>
   </context>
   <context>
     <name>GstVideoReceiver</name>

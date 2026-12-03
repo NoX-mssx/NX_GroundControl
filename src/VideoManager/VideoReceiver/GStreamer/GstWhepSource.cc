@@ -47,6 +47,10 @@ constexpr qint64 kSettleMs = 10000;
 constexpr int kPairRetryMs = 1000;
 /// ICE connected but no video this long after: the session ends (normally the first packets come within a second)
 constexpr int kNoMediaMs = static_cast<int>(kSettleMs);
+/// ICE connected but the encrypted media connection (DTLS) not up this long after: the session ends and a new one is
+/// made. DTLS comes within a second of ICE; in the field, sessions that missed that did not get it in 10 s either,
+/// when the server gives up on them.
+constexpr int kDtlsMs = 4000;
 /// ICE on the routed address alone failed this many times in a row on a host: all addresses are offered there
 constexpr int kRoutedIceFailures = 2;
 constexpr int kStatsIntervalMs = 10000;
@@ -233,6 +237,7 @@ QHostAddress routedLocalAddress(const QHostAddress& remote, quint16 port)
 
 /// Runs @p fn on the GUI thread with the session, if it is still open
 void withSession(quint64 id, std::function<void(Session&)> fn);
+void watchDtls(GstElement* webrtc, quint64 id);
 
 /// One WHEP session: the HTTP side of one webrtcbin. Lives on the GUI thread; reaches the element through a
 /// weak reference, so it never keeps it alive. Closing sends DELETE for the server's session.
@@ -265,6 +270,10 @@ public:
         _noMedia.setInterval(kNoMediaMs);
         (void) connect(&_noMedia, &QTimer::timeout, this,
                        [this]() { _fail(tr("no video %1 s after connecting").arg(kNoMediaMs / 1000)); });
+
+        _dtls.setSingleShot(true);
+        _dtls.setInterval(kDtlsMs);
+        (void) connect(&_dtls, &QTimer::timeout, this, [this]() { _fail(tr("no media connection (DTLS)")); });
 
         _stats.setInterval(kStatsIntervalMs);
         (void) connect(&_stats, &QTimer::timeout, this, &Session::_requestStats);
@@ -314,6 +323,29 @@ public:
         _fail(tr("the server's answer was not accepted: %1").arg(error));
     }
 
+    /// The answer is set: the DTLS transport exists now and is watched
+    void remoteDescriptionSet()
+    {
+        if (GstElement* const webrtc = _elementRef()) {
+            watchDtls(webrtc, _shared->id);
+            gst_object_unref(webrtc);
+        }
+    }
+
+    /// The encrypted media connection (DTLS) is up
+    void dtlsConnected()
+    {
+        if (_dtlsUp || _closing || _failed) {
+            return;
+        }
+        _dtlsUp = true;
+        _dtls.stop();
+        qCWarning(GstWhepSourceLog).noquote() << "WHEP" << _stream << "DTLS connected after" << _age.elapsed() << "ms";
+    }
+
+    /// The server closed the encrypted connection while the stream ran: the session is over
+    void dtlsClosed() { _fail(tr("the server ended the session")); }
+
     void iceConnectionState(int state)
     {
         // Written as warnings so that every attempt reaches the log file, which keeps warnings only unless the
@@ -330,6 +362,9 @@ public:
                 if (_connectedMs < 0) {
                     _connectedMs = _age.elapsed();
                     _requestPair();
+                    if (!_dtlsUp) {
+                        _dtls.start();
+                    }
                     if (!_gotFrame) {
                         _noMedia.start();
                     }
@@ -376,6 +411,8 @@ public:
     void firstFrame()
     {
         _gotFrame = true;
+        _dtlsUp = true;
+        _dtls.stop();
         _noMedia.stop();
         qCWarning(GstWhepSourceLog).noquote()
             << "WHEP" << _stream << "first video frame after" << _age.elapsed() << "ms";
@@ -428,6 +465,7 @@ public:
         _offerFallback.stop();
         _loss.stop();
         _noMedia.stop();
+        _dtls.stop();
         _stats.stop();
         if (_postReply) {
             return;  // _postFinished goes on from here
@@ -558,6 +596,8 @@ private:
         gst_promise_unref(promise);
         if (!error.isEmpty()) {
             withSession(id, [error](Session& session) { session.remoteDescriptionFailed(error); });
+        } else {
+            withSession(id, [](Session& session) { session.remoteDescriptionSet(); });
         }
     }
 
@@ -739,6 +779,7 @@ private:
         _offerFallback.stop();
         _loss.stop();
         _noMedia.stop();
+        _dtls.stop();
         qCWarning(GstWhepSourceLog).noquote() << "WHEP" << _stream << "failed:" << reason;
         WebRtcVideoStatus::instance()->reportProblem(_stream, reason);
         if (GstElement* const webrtc = _elementRef()) {
@@ -788,6 +829,7 @@ private:
     QTimer _loss;
     QString _lossReason;
     QTimer _noMedia;
+    QTimer _dtls;
     QTimer _stats;
     QElapsedTimer _age;
     qint64 _postSentMs = 0;
@@ -795,6 +837,7 @@ private:
     int _iceState = -1;
     bool _pairRetried = false;
     bool _answered = false;
+    bool _dtlsUp = false;
     bool _gotFrame = false;
     bool _failed = false;
     bool _closing = false;
@@ -911,7 +954,80 @@ void onConnectionState(GstElement* webrtc, GParamSpec*, gpointer data)
     g_object_get(webrtc, "connection-state", &state, nullptr);
     if (state == GST_WEBRTC_PEER_CONNECTION_STATE_FAILED) {
         withSession(ctx->shared->id, [](Session& session) { session.connectionFailed(); });
+    } else if ((state == GST_WEBRTC_PEER_CONNECTION_STATE_CONNECTED) &&
+               (GST_STATE_TARGET(webrtc) == GST_STATE_PLAYING)) {
+        // ICE and DTLS up; the DTLS transport says so too where it is watched. On the way down the closed transports
+        // count as connected as well.
+        withSession(ctx->shared->id, [](Session& session) { session.dtlsConnected(); });
     }
+}
+
+/// User data of a DTLS transport's state handler
+struct DtlsWatch
+{
+    quint64 id;
+    GWeakRef element;  ///< the webrtcbin, to tell its own shutdown from the server closing
+};
+
+void onDtlsState(GObject* transport, GParamSpec*, gpointer data)
+{
+    auto* const watch = static_cast<DtlsWatch*>(data);
+    GstWebRTCDTLSTransportState state = GST_WEBRTC_DTLS_TRANSPORT_STATE_NEW;
+    g_object_get(transport, "state", &state, nullptr);
+    if (state == GST_WEBRTC_DTLS_TRANSPORT_STATE_CONNECTED) {
+        withSession(watch->id, [](Session& session) { session.dtlsConnected(); });
+    } else if (state == GST_WEBRTC_DTLS_TRANSPORT_STATE_CLOSED) {
+        // Closed while the element still plays: the server ended the session (close_notify). webrtcbin counts a
+        // closed transport as connected, so its connection state does not show this.
+        GstElement* const webrtc = static_cast<GstElement*>(g_weak_ref_get(&watch->element));
+        const bool playing = webrtc && (GST_STATE_TARGET(webrtc) == GST_STATE_PLAYING);
+        if (webrtc) {
+            gst_object_unref(webrtc);
+        }
+        if (playing) {
+            withSession(watch->id, [](Session& session) { session.dtlsClosed(); });
+        }
+    }
+}
+
+void watchDtls(GstElement* webrtc, quint64 id)
+{
+    GArray* transceivers = nullptr;
+    g_signal_emit_by_name(webrtc, "get-transceivers", &transceivers);
+    if (!transceivers) {
+        return;
+    }
+    QList<gpointer> watched;  // the transceivers share one transport (BUNDLE)
+    for (guint i = 0; i < transceivers->len; i++) {
+        GstWebRTCRTPReceiver* receiver = nullptr;
+        g_object_get(g_array_index(transceivers, GstWebRTCRTPTransceiver*, i), "receiver", &receiver, nullptr);
+        if (!receiver) {
+            continue;
+        }
+        GstWebRTCDTLSTransport* transport = nullptr;
+        g_object_get(receiver, "transport", &transport, nullptr);
+        gst_object_unref(receiver);
+        if (!transport) {
+            continue;
+        }
+        if (!watched.contains(transport)) {
+            watched.append(transport);
+            auto* const watch = new DtlsWatch{id, {}};
+            g_weak_ref_init(&watch->element, webrtc);
+            (void) g_signal_connect_data(
+                transport, "notify::state", G_CALLBACK(onDtlsState), watch,
+                [](gpointer data, GClosure*) {
+                    auto* const done = static_cast<DtlsWatch*>(data);
+                    g_weak_ref_clear(&done->element);
+                    delete done;
+                },
+                static_cast<GConnectFlags>(0));
+            // A state reached before the handler was connected
+            onDtlsState(G_OBJECT(transport), nullptr, watch);
+        }
+        gst_object_unref(transport);
+    }
+    g_array_unref(transceivers);
 }
 
 bool rtpMarker(GstBuffer* buffer)
