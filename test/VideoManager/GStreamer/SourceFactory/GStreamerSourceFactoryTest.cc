@@ -426,8 +426,12 @@ void GStreamerTest::_testWhepAnswerCandidates()
 void GStreamerTest::_testSourceFactoryWhepUsesWebrtcbin()
 {
 #ifdef QGC_GST_WHEP
-    if (!gst_element_factory_find("webrtcbin") || !gst_element_factory_find("parsebin")) {
-        QSKIP("webrtcbin/parsebin plugin unavailable");
+    for (const char* name : {"webrtcbin", "rtph264depay", "h264parse"}) {
+        GstElementFactory* factory = gst_element_factory_find(name);
+        if (!factory) {
+            QSKIP(qPrintable(QStringLiteral("%1 plugin unavailable").arg(QString::fromUtf8(name))));
+        }
+        gst_object_unref(factory);
     }
 
     GStreamer::SourceFactory::Config config;
@@ -443,8 +447,30 @@ void GStreamerTest::_testSourceFactoryWhepUsesWebrtcbin()
     guint latency = 0;
     g_object_get(webrtc, "latency", &latency, nullptr);
     QCOMPARE(latency, 120u);
-    QVERIFY(findChildByFactoryName(bin, "parsebin"));
     QVERIFY2(!findChildByFactoryName(bin, "rtpjitterbuffer"), "webrtcbin buffers RTP itself; none may be added in front of the parser");
+
+    // A fixed video chain instead of parsebin: rtph264depay → h264parse (SPS/PPS at every IDR) → byte-stream/au,
+    // with the bin's output pad there before any media arrives
+    QVERIFY(!findChildByFactoryName(bin, "parsebin"));
+    QVERIFY(findChildByFactoryName(bin, "rtph264depay"));
+    GstElement* parser = findChildByFactoryName(bin, "h264parse");
+    QVERIFY(parser);
+    gint configInterval = 0;
+    g_object_get(parser, "config-interval", &configInterval, nullptr);
+    QCOMPARE(configInterval, -1);
+    GstElement* filter = findChildByFactoryName(bin, "capsfilter");
+    QVERIFY(filter);
+    GstCaps* caps = nullptr;
+    g_object_get(filter, "caps", &caps, nullptr);
+    QVERIFY(caps);
+    GstCaps* expected = gst_caps_from_string("video/x-h264,stream-format=byte-stream,alignment=au");
+    const bool equal = gst_caps_is_equal(caps, expected);
+    gst_caps_unref(expected);
+    gst_caps_unref(caps);
+    QVERIFY2(equal, "only the H.264 format is fixed: no profile, level or frame size");
+    GstPad* src = gst_element_get_static_pad(bin, "src");
+    QVERIFY2(src, "the source bin's output pad is there from the start");
+    gst_object_unref(src);
 #else
     QSKIP("built without WebRTC (WHEP)");
 #endif

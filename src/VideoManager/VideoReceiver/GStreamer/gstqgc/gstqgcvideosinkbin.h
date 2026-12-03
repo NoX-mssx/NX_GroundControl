@@ -22,7 +22,7 @@ struct _GstQgcVideoSinkBin
     GstElement* par_capsfilter;
     gboolean gpu_zerocopy;
     /// Construct-only videoconvert factory override; empty/NULL auto-probes
-    /// (imxvideoconvert_g2d/nvvidconv -> videoconvert).
+    /// (imxvideoconvert_g2d/nvvidconv -> videoconvertscale, or videoconvert with disable-par).
     gchar* conversion_element;
     gboolean disable_par;
     /// Proxied to the inner basesink's "sync" so callers can configure clock sync on the bin.

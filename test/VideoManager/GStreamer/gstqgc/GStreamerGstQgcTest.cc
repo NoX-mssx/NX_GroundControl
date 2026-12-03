@@ -213,6 +213,79 @@ void GStreamerTest::_testAppsinkYuvPassthrough()
     gst_object_unref(pipeline);
 }
 
+void GStreamerTest::_testAppsinkNonSquarePixels()
+{
+    GstElementFactory* guardFactory = gst_element_factory_find("qgcvideosinkbin");
+    if (!guardFactory) {
+        GStreamer::completeInit();
+    } else {
+        gst_object_unref(guardFactory);
+    }
+
+    // A PAL D1 camera (Dahua sub stream): 704x576 at a 12/11 pixel aspect ratio. The CPU branch squares the pixels
+    // (768x576) instead of failing to negotiate against its PAR=1/1 filter.
+    GError* error = nullptr;
+    GstElement* pipeline = gst_parse_launch(
+        "videotestsrc num-buffers=5 ! "
+        "video/x-raw,format=I420,width=704,height=576,pixel-aspect-ratio=12/11,framerate=25/1 ! "
+        "qgcvideosinkbin name=sink",
+        &error);
+    if (error) {
+        const QString msg = QString::fromUtf8(error->message);
+        g_clear_error(&error);
+        QFAIL(qPrintable(QStringLiteral("Pipeline parse error: %1").arg(msg)));
+    }
+    QVERIFY2(pipeline, "Failed to create non-square pixel pipeline");
+
+    GstElement* sinkBin = gst_bin_get_by_name(GST_BIN(pipeline), "sink");
+    QVERIFY2(sinkBin, "Could not find 'sink' element");
+
+    QVideoSink videoSink;
+    QObject controllerOwner;
+
+    int frameCount = 0;
+    QSize lastFrameSize;
+    QObject::connect(&videoSink, &QVideoSink::videoFrameChanged, &controllerOwner, [&](const QVideoFrame& frame) {
+        frameCount++;
+        lastFrameSize = frame.size();
+    });
+
+    QVERIFY2(GStreamer::setupQVideoSinkElement(sinkBin, &videoSink, &controllerOwner),
+             "GStreamer::setupQVideoSinkElement() failed");
+    gst_object_unref(sinkBin);
+
+    QVERIFY2(gst_element_set_state(pipeline, GST_STATE_PLAYING) != GST_STATE_CHANGE_FAILURE, "Pipeline failed to PLAY");
+
+    GstBus* bus = gst_element_get_bus(pipeline);
+    GstMessage* msg = gst_bus_timed_pop_filtered(bus, 10 * GST_SECOND,
+                                                 static_cast<GstMessageType>(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+    QVERIFY2(msg, "Pipeline timed out");
+    if (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_ERROR) {
+        GError* err = nullptr;
+        gchar* debug = nullptr;
+        gst_message_parse_error(msg, &err, &debug);
+        const QString errMsg = QStringLiteral("%1 (%2)")
+                                   .arg(err ? QString::fromUtf8(err->message) : QStringLiteral("unknown"))
+                                   .arg(debug ? QString::fromUtf8(debug) : QString());
+        g_clear_error(&err);
+        g_free(debug);
+        gst_message_unref(msg);
+        gst_object_unref(bus);
+        gst_element_set_state(pipeline, GST_STATE_NULL);
+        gst_object_unref(pipeline);
+        QFAIL(qPrintable(QStringLiteral("Non-square pixel pipeline errored: %1").arg(errMsg)));
+    }
+    QCOMPARE(GST_MESSAGE_TYPE(msg), GST_MESSAGE_EOS);
+    gst_message_unref(msg);
+    gst_object_unref(bus);
+
+    QTRY_VERIFY_WITH_TIMEOUT(frameCount > 0, TestTimeout::mediumMs());
+    QCOMPARE(lastFrameSize, QSize(768, 576));
+
+    gst_element_set_state(pipeline, GST_STATE_NULL);
+    gst_object_unref(pipeline);
+}
+
 void GStreamerTest::_testAppsinkPtsAndColorimetry()
 {
     GstElementFactory* guardFactory = gst_element_factory_find("qgcvideosinkbin");
@@ -355,7 +428,7 @@ void GStreamerTest::_testQgcVideoSinkBinGpuZeroCopyProperty()
         g_value_unset(&val);
         gst_iterator_free(it);
 
-        // CPU branch: videoconvert + PAR=1/1 capsfilter + format capsfilter + qgcqvideosink (4 children).
+        // CPU branch: videoconvertscale + PAR=1/1 capsfilter + format capsfilter + qgcqvideosink (4 children).
         QCOMPARE(elementCount, 4);
         QVERIFY2(sawVideoconvert, "CPU bin missing videoconvert");
 

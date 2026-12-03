@@ -209,11 +209,19 @@ struct DynamicLinkContext
     bool allowJitterBuffer;  // false for RTSP and WebRTC (rtspsrc and webrtcbin have their own jitterbuffer)
 };
 
+// First elements of an audio branch: what takes the pad (its sink is the branch's input) and what follows it
+struct AudioDecoding
+{
+    const char* head = "decodebin";
+    const char* tail = nullptr;
+};
+
 // Plays an audio pad of the source (RTP from RTSP, or an elementary stream such as AAC from tsdemux
-// for SRT/MPEG-TS): decode, convert and send to the default audio device.
+// for SRT/MPEG-TS): decode, convert and send to the default audio device. @p decoding is decodebin unless the
+// format is known (WebRTC).
 // The branch never holds the video back: it does not sync to the clock and keeps its own state
 // changes to itself, so a silent or broken audio stream cannot stall the pipeline.
-void linkAudioPad(GstPad* pad, const DynamicLinkContext& ctx)
+void linkAudioPad(GstPad* pad, const DynamicLinkContext& ctx, const AudioDecoding& decoding = {})
 {
     GstElement* bin = GST_ELEMENT(gst_object_get_parent(GST_OBJECT(ctx.binParser)));
     if (!bin) {
@@ -239,9 +247,12 @@ void linkAudioPad(GstPad* pad, const DynamicLinkContext& ctx)
     }
 
     static constexpr const char* kAudioDecoderName = "qgc-audio-decoder";
-    const QByteArray description = QByteArrayLiteral("decodebin name=") + kAudioDecoderName +
-                                   QByteArrayLiteral(" ! audioconvert ! audioresample ! volume name=") + kAudioVolumeElementName +
-                                   QByteArrayLiteral(" ! autoaudiosink sync=false");
+    QByteArray description = QByteArray(decoding.head) + QByteArrayLiteral(" name=") + kAudioDecoderName;
+    if (decoding.tail) {
+        description += QByteArrayLiteral(" ! ") + decoding.tail;
+    }
+    description += QByteArrayLiteral(" ! audioconvert ! audioresample ! volume name=") + kAudioVolumeElementName +
+                   QByteArrayLiteral(" ! autoaudiosink sync=false");
     GError* error = nullptr;
     GstElement* audioBin = gst_parse_bin_from_description(description.constData(), FALSE, &error);
     if (!audioBin) {
@@ -252,9 +263,9 @@ void linkAudioPad(GstPad* pad, const DynamicLinkContext& ctx)
     }
     g_clear_error(&error);
 
-    // The branch's input is decodebin. Letting the parser ghost the unlinked pads would pick audioconvert's
-    // sink instead (decodebin's output only links once its pad appears), and the branch would then refuse
-    // every encoded stream (AAC from SRT, G.711 RTP from RTSP) with "no common format".
+    // The branch's input is its first element. Letting the parser ghost the unlinked pads would pick audioconvert's
+    // sink instead with decodebin (decodebin's output only links once its pad appears), and the branch would then
+    // refuse every encoded stream (AAC from SRT, G.711 RTP from RTSP) with "no common format".
     bool hasInput = false;
     if (GstElement* decoder = gst_bin_get_by_name(GST_BIN(audioBin), kAudioDecoderName)) {
         if (GstPad* decoderSink = gst_element_get_static_pad(decoder, "sink")) {
@@ -391,7 +402,7 @@ void linkPad(GstElement* element, GstPad* pad, gpointer data)
     }
 
     // Insert a jitterbuffer ahead of the parser for RTP pads on non-RTSP dynamic sources, matching the
-    // static path's policy. RTSP and WebRTC are excluded: rtspsrc and webrtcbin own an internal jitterbuffer
+    // static path's policy. RTSP is excluded: rtspsrc owns an internal jitterbuffer
     // (no double-buffering).
     GstElement* downstream = ctx->binParser;
     GstElement* dynamicBuffer = nullptr;
@@ -447,6 +458,145 @@ void linkPad(GstElement* element, GstPad* pad, gpointer data)
 
     g_clear_pointer(&name, g_free);
 }
+
+#ifdef QGC_GST_WHEP
+// Gives @p pad a fakesink in the bin of @p sibling: its data is dropped instead of stopping the source
+bool parkPad(GstPad* pad, GstElement* sibling)
+{
+    GstElement* bin = GST_ELEMENT(gst_object_get_parent(GST_OBJECT(sibling)));
+    if (!bin) {
+        return false;
+    }
+    bool parked = false;
+    GstElement* sink = gst_element_factory_make("fakesink", nullptr);
+    if (sink) {
+        g_object_set(sink, "sync", FALSE, "async", FALSE, nullptr);
+        if (gst_bin_add(GST_BIN(bin), sink)) {
+            (void) gst_element_sync_state_with_parent(sink);
+            GstPad* sinkPad = gst_element_get_static_pad(sink, "sink");
+            parked = sinkPad && (gst_pad_link(pad, sinkPad) == GST_PAD_LINK_OK);
+            gst_clear_object(&sinkPad);
+        } else {
+            gst_object_unref(sink);
+        }
+    }
+    gst_object_unref(bin);
+    return parked;
+}
+
+// The camera audio a WebRTC answer may carry (the offer asks for these), by RTP encoding name
+AudioDecoding whepAudioDecoding(const gchar* encoding)
+{
+    if (!encoding) {
+        return {nullptr, nullptr};
+    }
+    if (g_ascii_strcasecmp(encoding, "OPUS") == 0) {
+        return {"rtpopusdepay", "opusdec"};
+    }
+    if (g_ascii_strcasecmp(encoding, "PCMU") == 0) {
+        return {"rtppcmudepay", "mulawdec"};
+    }
+    if (g_ascii_strcasecmp(encoding, "PCMA") == 0) {
+        return {"rtppcmadepay", "alawdec"};
+    }
+    return {nullptr, nullptr};
+}
+
+// webrtcbin "pad-added". Each pad is linked as it appears, since data on an unlinked pad stops webrtcbin's stream
+// with "Internal data stream error" (not-linked): H.264 video to the video chain, Opus and G.711 audio to the audio
+// branch when the camera audio is on, and anything else to a fakesink (a second video pad, audio that is off or of
+// another format, a pad without media).
+void linkWhepPad([[maybe_unused]] GstElement* webrtc, GstPad* pad, gpointer data)
+{
+    const auto* ctx = static_cast<const DynamicLinkContext*>(data);
+    if (GST_PAD_DIRECTION(pad) != GST_PAD_SRC) {
+        return;
+    }
+
+    GstCaps* caps = gst_pad_get_current_caps(pad);
+    if (!caps) {
+        caps = gst_pad_query_caps(pad, nullptr);
+    }
+    const GstStructure* rtp =
+        (caps && !gst_caps_is_any(caps) && (gst_caps_get_size(caps) > 0)) ? gst_caps_get_structure(caps, 0) : nullptr;
+    const gchar* media = rtp ? gst_structure_get_string(rtp, "media") : nullptr;
+    const gchar* encoding = rtp ? gst_structure_get_string(rtp, "encoding-name") : nullptr;
+    gint payload = -1;
+    if (rtp) {
+        (void) gst_structure_get_int(rtp, "payload", &payload);
+    }
+    // The pad's caps can list several formats before the first packet; only one names the format for certain
+    const bool knownFormat = caps && (gst_caps_get_size(caps) == 1);
+
+    const char* target = nullptr;
+    if ((g_strcmp0(media, "video") == 0) && (g_ascii_strcasecmp(encoding ? encoding : "", "H264") == 0)) {
+        GstPad* depaySink = gst_element_get_static_pad(ctx->binParser, "sink");
+        if (depaySink && !gst_pad_is_linked(depaySink) && (gst_pad_link(pad, depaySink) == GST_PAD_LINK_OK)) {
+            target = "H.264 video chain";
+        }
+        gst_clear_object(&depaySink);
+    } else if ((g_strcmp0(media, "audio") == 0) && ctx->config.audio && knownFormat) {
+        const AudioDecoding decoding = whepAudioDecoding(encoding);
+        if (decoding.head) {
+            linkAudioPad(pad, *ctx, decoding);
+            if (gst_pad_is_linked(pad)) {
+                target = decoding.tail;
+            }
+        }
+    }
+    if (!target) {
+        target = parkPad(pad, ctx->binParser) ? "fakesink" : "nothing: fakesink failed";
+    }
+
+    gchar* const name = gst_pad_get_name(pad);
+    qCWarning(GstSourceFactoryLog).noquote()
+        << QStringLiteral("WHEP pad %1: %2 %3 payload %4 -> %5")
+               .arg(QString::fromUtf8(name), QString::fromUtf8(media ? media : "no media"),
+                    QString::fromUtf8(encoding ? encoding : "?"))
+               .arg(payload)
+               .arg(QString::fromUtf8(target));
+    g_free(name);
+    gst_clear_caps(&caps);
+}
+
+// WebRTC (WHEP) video: rtph264depay → h264parse → H.264 byte-stream in whole access units. Built up front, so the
+// bin's output pad is there from the start and never changes (parsebin plugs its chain only once data comes and can
+// put out a new pad later). The parser repeats SPS/PPS at every IDR; only the format is fixed in the caps, the
+// profile, level and frame size come from the stream. webrtcbin's pads are linked by linkWhepPad.
+bool linkWhepToVideoChain(GstElement* bin, GstElement* webrtc, const Config& config)
+{
+    GstElement* depay = gst_element_factory_make("rtph264depay", nullptr);
+    GstElement* parser = gst_element_factory_make("h264parse", nullptr);
+    GstElement* filter = gst_element_factory_make("capsfilter", nullptr);
+    if (!depay || !parser || !filter) {
+        qCCritical(GstSourceFactoryLog) << "WHEP video chain: rtph264depay, h264parse or capsfilter missing";
+        gst_clear_object(&depay);
+        gst_clear_object(&parser);
+        gst_clear_object(&filter);
+        return false;
+    }
+    g_object_set(parser, "config-interval", -1, nullptr);
+    GstCaps* caps = gst_caps_from_string("video/x-h264,stream-format=byte-stream,alignment=au");
+    g_object_set(filter, "caps", caps, nullptr);
+    gst_clear_caps(&caps);
+
+    // bin owns them from here on; a failure below is cleaned up by the caller's bin teardown
+    gst_bin_add_many(GST_BIN(bin), depay, parser, filter, nullptr);
+    if (!gst_element_link_many(depay, parser, filter, nullptr)) {
+        qCCritical(GstSourceFactoryLog) << "gst_element_link_many(rtph264depay, h264parse, capsfilter) failed";
+        return false;
+    }
+    if (!addStaticGhostPad(filter)) {
+        return false;
+    }
+
+    auto* ctx = new DynamicLinkContext{depay, config, 0, false};
+    g_object_set_data_full(G_OBJECT(depay), "qgc-dynamic-link-ctx", ctx,
+                           [](gpointer p) { delete static_cast<DynamicLinkContext*>(p); });
+    (void) g_signal_connect(webrtc, "pad-added", G_CALLBACK(linkWhepPad), ctx);
+    return true;
+}
+#endif
 
 // Each build* helper makes and configures the source element for one scheme family, logs the
 // specific failure, and returns the owning element (or nullptr). create() owns it from here on.
@@ -610,7 +760,7 @@ GstElement* buildUdpSource(const QUrl& sourceUrl, bool isUdpH264, bool isUdpH265
 
 // Wire upstream → (optional rtpjitterbuffer) → binParser, topology chosen by RTP probe (MPEG-TS
 // links via pad-added). Created elements join @p bin; returns false (logged) on failure.
-// @p ownJitterBuffer: the source buffers RTP itself (rtspsrc, webrtcbin), so none is added.
+// @p ownJitterBuffer: the source buffers RTP itself (rtspsrc), so none is added.
 bool linkSourceToParser(GstElement* bin, GstElement* upstream, GstElement* binParser, const Config& config,
                         guint latencyMs, bool isMpegTs, bool ownJitterBuffer)
 {
@@ -761,6 +911,22 @@ GstElement* create(const QString& uri, const Config& config)
             break;
         }
 
+#ifdef QGC_GST_WHEP
+        if (isWhep) {
+            if (!gst_bin_add(GST_BIN(bin), source)) {
+                qCCritical(GstSourceFactoryLog) << "gst_bin_add(webrtcbin) failed";
+                break;
+            }
+            GstElement* webrtc = source;
+            source = nullptr;
+            if (linkWhepToVideoChain(bin, webrtc, config)) {
+                srcbin = bin;
+                bin = nullptr;
+            }
+            break;
+        }
+#endif
+
         parser = gst_element_factory_make(isUdpH265 ? "h265parse" : "parsebin", "parser");
         if (!parser) {
             qCCritical(GstSourceFactoryLog) << "gst_element_factory_make("
@@ -846,7 +1012,7 @@ GstElement* create(const QString& uri, const Config& config)
                 break;
             }
         } else {
-            if (!linkSourceToParser(bin, upstream, binParser, config, latencyMs, isMpegTs, isRtsp || isWhep)) {
+            if (!linkSourceToParser(bin, upstream, binParser, config, latencyMs, isMpegTs, isRtsp)) {
                 break;
             }
         }

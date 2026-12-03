@@ -43,7 +43,8 @@ inline constexpr const char* kAudioBranchName = "qgc-audio-branch";
 /// True when @p object is the audio branch or inside it.
 bool isInAudioBranch(GstObject* object);
 
-/// Build a source bin (`source` [+ `tsdemux`] [+ `rtpjitterbuffer`] + `parsebin`)
+/// Build a source bin (`source` [+ `tsdemux`] [+ `rtpjitterbuffer`] + `parsebin`; for WebRTC
+/// `webrtcbin` + `rtph264depay` + `h264parse` + `capsfilter`, with its `src` pad there from the start)
 /// for `uri`. Supported schemes: rtsp/rtspt, tcp:// (MPEG-TS), udp:// (H.264 RTP),
 /// udp265:// (H.265 RTP), mpegts:// (MPEG-TS over UDP), srt:// (MPEG-TS over SRT),
 /// http(s):// and whep(s):// (WebRTC from a WHEP server, see GstWhepSource.h).

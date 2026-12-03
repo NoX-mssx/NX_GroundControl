@@ -1,10 +1,15 @@
 #include "GStreamerLogging.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QList>
+#include <QtCore/QMutex>
 #include <QtCore/QSettings>
 #include <QtCore/QString>
+#include <QtCore/QTimer>
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#include <utility>
 
 #include "AppSettings.h"
 #include "GStreamer.h"
@@ -18,6 +23,48 @@ QGC_LOGGING_CATEGORY(GStreamerDecoderRanksLog, "Video.GStreamer.DecoderRanks")
 namespace {
 
 std::atomic_bool g_externalPluginLoaderFailed = false;
+
+// WebRTC trace after a WHEP error (traceWhepAfterError): these categories at INFO, for this long after the last error
+constexpr const char* kWhepTraceCategories[] = {"webrtcbin", "rtph264depay", "h264parse"};
+constexpr int kWhepTraceMs = 60000;
+
+// Read by qtGstLog on every message without the lock
+std::atomic_bool g_whepTraceOn = false;
+
+struct WhepTrace
+{
+    QMutex mutex;
+    quint64 generation = 0;
+    QList<std::pair<GstDebugCategory*, GstDebugLevel>> saved;  ///< thresholds before the trace, restored after it
+};
+
+WhepTrace& whepTrace()
+{
+    static WhepTrace s_trace;
+    return s_trace;
+}
+
+bool isWhepTraceCategory(GstDebugCategory* category)
+{
+    const gchar* const name = gst_debug_category_get_name(category);
+    return std::any_of(std::begin(kWhepTraceCategories), std::end(kWhepTraceCategories),
+                       [name](const char* traced) { return g_strcmp0(name, traced) == 0; });
+}
+
+void endWhepTrace(quint64 generation)
+{
+    WhepTrace& trace = whepTrace();
+    QMutexLocker locker(&trace.mutex);
+    if (!g_whepTraceOn.load() || (generation != trace.generation)) {
+        return;  // a later error keeps it on
+    }
+    for (const auto& [category, level] : std::as_const(trace.saved)) {
+        gst_debug_category_set_threshold(category, level);
+    }
+    trace.saved.clear();
+    g_whepTraceOn = false;
+    qCWarning(GStreamerLoggingLog) << "WHEP: GStreamer trace off";
+}
 
 void glib_print_handler(const gchar* string)
 {
@@ -102,6 +149,14 @@ void qtGstLog(GstDebugCategory* category, GstDebugLevel level, const gchar* file
 
     const std::unique_ptr<gchar, GFree> object_info(gst_info_strdup_printf("%" GST_PTR_FORMAT, object));
 
+    // The log file keeps warnings only: the WHEP trace is written as warnings to get there
+    if (g_whepTraceOn.load(std::memory_order_relaxed) && (level >= GST_LEVEL_FIXME) && (level <= GST_LEVEL_INFO) &&
+        isWhepTraceCategory(category)) {
+        log.warning(GStreamerAPILog, "%s %s %s", gst_debug_category_get_name(category), object_info.get(),
+                    gst_debug_message_get(message));
+        return;
+    }
+
     switch (level) {
         case GST_LEVEL_ERROR:
             log.critical(GStreamerAPILog, "%s %s", object_info.get(), gst_debug_message_get(message));
@@ -154,6 +209,48 @@ void setDebugLevel(int level)
     const int clamped = std::clamp(level, 0, static_cast<int>(GST_LEVEL_MEMDUMP));
     gst_debug_set_default_threshold(static_cast<GstDebugLevel>(clamped));
     qCDebug(GStreamerLoggingLog) << "GStreamer debug threshold set to" << clamped;
+}
+
+void traceWhepAfterError()
+{
+    if (!gst_is_initialized()) {
+        return;
+    }
+    WhepTrace& trace = whepTrace();
+    quint64 generation = 0;
+    {
+        QMutexLocker locker(&trace.mutex);
+        generation = ++trace.generation;
+        if (!g_whepTraceOn.load()) {
+            // Raised only where lower, so that a GST_DEBUG given by hand stays as it was
+            GSList* const categories = gst_debug_get_all_categories();
+            for (GSList* item = categories; item; item = item->next) {
+                auto* const category = static_cast<GstDebugCategory*>(item->data);
+                const GstDebugLevel level = gst_debug_category_get_threshold(category);
+                if (isWhepTraceCategory(category) && (level < GST_LEVEL_INFO)) {
+                    trace.saved.append({category, level});
+                    gst_debug_category_set_threshold(category, GST_LEVEL_INFO);
+                }
+            }
+            g_slist_free(categories);
+            g_whepTraceOn = true;
+            qCWarning(GStreamerLoggingLog).noquote()
+                << QStringLiteral(
+                       "WHEP: GStreamer trace on (webrtcbin:4,rtph264depay:4,h264parse:4) until %1 s after "
+                       "the last error")
+                       .arg(kWhepTraceMs / 1000);
+        }
+    }
+    // The timer lives on the GUI thread; the error comes on a streaming thread
+    if (QCoreApplication* const app = QCoreApplication::instance()) {
+        QMetaObject::invokeMethod(
+            app,
+            [generation]() {
+                QTimer::singleShot(kWhepTraceMs, QCoreApplication::instance(),
+                                   [generation]() { endWhepTrace(generation); });
+            },
+            Qt::QueuedConnection);
+    }
 }
 
 void logDecoderRanks()

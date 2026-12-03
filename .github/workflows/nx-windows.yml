@@ -145,7 +145,7 @@ jobs:
           $scanner = Join-Path $installDir "libexec\gstreamer-1.0\gst-plugin-scanner.exe"
           if (Test-Path $scanner) { $env:GST_PLUGIN_SCANNER_1_0 = $scanner }
           $missing = @()
-          foreach ($element in @("srtsrc", "tsdemux", "rtspsrc", "parsebin", "decodebin3", "h264parse", "h265parse", "avdec_h264", "avdec_h265", "avdec_aac", "autoaudiosink", "webrtcbin", "nicesrc", "dtlsdec", "srtpdec", "opusdec", "mulawdec", "alawdec")) {
+          foreach ($element in @("srtsrc", "tsdemux", "rtspsrc", "parsebin", "decodebin3", "h264parse", "h265parse", "avdec_h264", "avdec_h265", "avdec_aac", "autoaudiosink", "webrtcbin", "nicesrc", "dtlsdec", "srtpdec", "rtph264depay", "rtpopusdepay", "rtppcmudepay", "rtppcmadepay", "opusdec", "mulawdec", "alawdec", "videoconvertscale")) {
             & $inspect --exists $element
             if ($LASTEXITCODE -ne 0) { $missing += $element }
           }

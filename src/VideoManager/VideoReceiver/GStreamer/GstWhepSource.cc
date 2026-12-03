@@ -865,9 +865,8 @@ GstPadProbeReturn countVideoFrames(GstPad*, GstPadProbeInfo* info, gpointer data
     return GST_PAD_PROBE_OK;
 }
 
-/// Runs after the source factory linked the pad: counts video frames, and gives a pad left unlinked (audio that is
-/// not played) a fakesink, since an unlinked pad would stop webrtcbin's stream.
-void onPadAdded(GstElement* webrtc, GstPad* pad, gpointer data)
+/// Runs after the source factory linked the pad (each pad to its branch or a fakesink): counts the video frames
+void onPadAdded(GstElement*, GstPad* pad, gpointer data)
 {
     auto* const ctx = static_cast<ElementContext*>(data);
     if (GST_PAD_DIRECTION(pad) != GST_PAD_SRC) {
@@ -896,29 +895,6 @@ void onPadAdded(GstElement* webrtc, GstPad* pad, gpointer data)
             countVideoFrames, new std::shared_ptr<Shared>(ctx->shared),
             [](gpointer p) { delete static_cast<std::shared_ptr<Shared>*>(p); });
     }
-
-    if (gst_pad_is_linked(pad)) {
-        return;
-    }
-    GstObject* const parent = gst_object_get_parent(GST_OBJECT(webrtc));
-    if (!parent) {
-        return;
-    }
-    GstElement* const sink = gst_element_factory_make("fakesink", nullptr);
-    if (sink) {
-        g_object_set(sink, "sync", FALSE, "async", FALSE, nullptr);
-        if (gst_bin_add(GST_BIN(parent), sink)) {
-            GstPad* const sinkPad = gst_element_get_static_pad(sink, "sink");
-            if (gst_pad_link(pad, sinkPad) != GST_PAD_LINK_OK) {
-                qCWarning(GstWhepSourceLog) << "WHEP: could not park pad" << GST_PAD_NAME(pad);
-            }
-            gst_object_unref(sinkPad);
-            (void) gst_element_sync_state_with_parent(sink);
-        } else {
-            gst_object_unref(sink);
-        }
-    }
-    gst_object_unref(parent);
 }
 
 void destroyContext(gpointer data)

@@ -15,6 +15,7 @@
 #include "GStreamerHelpers.h"
 #include "GstSourceFactory.h"
 #ifdef QGC_GST_WHEP
+#include "GStreamerLogging.h"
 #include "GstWhepSource.h"
 #include "WebRtcVideoStatus.h"
 #endif
@@ -68,6 +69,33 @@ bool isRecoverableH265PaciError(GstMessage *msg, const GError *error, const gcha
 
     GstElementFactory *factory = gst_element_get_factory(GST_ELEMENT(src));
     return factory && (g_strcmp0(GST_OBJECT_NAME(factory), "rtph265depay") == 0);
+}
+
+// An error message on one line: the element that posted it (name, and factory when the name does not show it),
+// the message, and the debug text, whose "streaming stopped, reason not-linked / not-negotiated" and element path
+// tell which link failed
+QString describeError(GstMessage* msg, const GError* error, const gchar* debug)
+{
+    const gchar* const name = GST_MESSAGE_SRC_NAME(msg);
+    QString source = QString::fromUtf8(name);
+    GstObject* const src = GST_MESSAGE_SRC(msg);
+    if (src && GST_IS_ELEMENT(src)) {
+        if (GstElementFactory* const factory = gst_element_get_factory(GST_ELEMENT(src))) {
+            const gchar* const factoryName = gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory));
+            if (factoryName && !(name && g_str_has_prefix(name, factoryName))) {
+                source += QStringLiteral(" (%1)").arg(QString::fromUtf8(factoryName));
+            }
+        }
+    }
+    QString text = QStringLiteral("%1: %2").arg(
+        source, error ? QString::fromUtf8(error->message) : QStringLiteral("unknown error"));
+    if (error) {
+        text += QStringLiteral(" [%1 %2]").arg(QString::fromUtf8(g_quark_to_string(error->domain))).arg(error->code);
+    }
+    if (debug) {
+        text += QStringLiteral(" | debug: %1").arg(QString::fromUtf8(debug).simplified());
+    }
+    return text;
 }
 
 const char* recordingParserFactory(const GstCaps* caps)
@@ -1743,33 +1771,31 @@ gboolean GstVideoReceiver::_onBusMessage(GstBus * /* bus */, GstMessage *msg, gp
 
         // A camera audio problem (unsupported codec, no sound device) only silences the audio.
         if (GStreamer::SourceFactory::isInAudioBranch(GST_MESSAGE_SRC(msg))) {
-            qCWarning(GstVideoReceiverLog) << "Camera audio disabled:" << (error ? error->message : "unknown error")
-                                           << (debug ? debug : "");
+            qCWarning(GstVideoReceiverLog).noquote() << "Camera audio disabled:" << describeError(msg, error, debug);
             g_clear_error(&error);
             g_clear_pointer(&debug, g_free);
             break;
         }
 
         const bool recoverableH265PaciError = isRecoverableH265PaciError(msg, error, debug);
-
-        if (debug) {
-            qCDebug(GstVideoReceiverLog) << "GStreamer debug:" << debug;
-            g_clear_pointer(&debug, g_free);
+        if (recoverableH265PaciError) {
+            qCWarning(GstVideoReceiverLog)
+                << "Ignoring unsupported H.265 RTP PACI packet from rtph265depay:" << (error ? error->message : "");
+        } else {
+            qCCritical(GstVideoReceiverLog).noquote() << "GStreamer error from" << describeError(msg, error, debug);
         }
-
-        if (error) {
-            if (recoverableH265PaciError) {
-                qCWarning(GstVideoReceiverLog)
-                    << "Ignoring unsupported H.265 RTP PACI packet from rtph265depay:" << error->message;
-            } else {
-                qCCritical(GstVideoReceiverLog) << "GStreamer error:" << error->message;
-            }
-            g_clear_error(&error);
-        }
+        g_clear_error(&error);
+        g_clear_pointer(&debug, g_free);
 
         if (recoverableH265PaciError) {
             break;
         }
+
+#ifdef QGC_GST_WHEP
+        if (pThis->_isWhep) {
+            GStreamer::traceWhepAfterError();
+        }
+#endif
 
         HwBuffers::dispatchBusMessage(msg);
 

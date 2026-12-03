@@ -31,6 +31,7 @@ private slots:
     void _testRuntimeVersionCheck();
     void _testAppsinkFrameDelivery();
     void _testAppsinkYuvPassthrough();
+    void _testAppsinkNonSquarePixels();
     void _testAppsinkPtsAndColorimetry();
     void _testQgcVideoSinkBinGpuZeroCopyProperty();
     void _testQgcVideoSinkBinRejectsFailedAdopt();

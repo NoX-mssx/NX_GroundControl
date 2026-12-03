@@ -230,7 +230,9 @@ static void gst_qgc_video_sink_bin_init(GstQgcVideoSinkBin* self)
     self->processing_deadline = G_GUINT64_CONSTANT(20000000);
 }
 
-// Probe: caller override → SoC-native (imxvideoconvert_g2d/nvvidconv) → videoconvert.
+// Probe: caller override → SoC-native (imxvideoconvert_g2d/nvvidconv) → videoconvertscale (videoconvert ! videoscale
+// before GStreamer 1.22) when the PAR=1/1 filter follows, videoconvert otherwise. videoconvert alone keeps the pixel
+// aspect ratio, so a camera with non-square pixels (704x576 at 12/11) failed to negotiate against that filter.
 static GstElement* gst_qgc_video_sink_bin_make_conversion_element(GstQgcVideoSinkBin* self)
 {
     if (self->conversion_element && self->conversion_element[0] != '\0') {
@@ -246,6 +248,15 @@ static GstElement* gst_qgc_video_sink_bin_make_conversion_element(GstQgcVideoSin
     for (int i = 0; kSoCFactories[i] != NULL; ++i) {
         if (GstElement* e = gst_element_factory_make(kSoCFactories[i], NULL)) {
             GST_INFO_OBJECT(self, "Using SoC conversion element '%s'", kSoCFactories[i]);
+            return e;
+        }
+    }
+    if (!self->disable_par) {
+        if (GstElement* e = gst_element_factory_make("videoconvertscale", NULL)) {
+            return e;
+        }
+        if (GstElement* e = gst_parse_bin_from_description("videoconvert ! videoscale", TRUE, NULL)) {
+            (void) gst_object_set_name(GST_OBJECT(e), "videoconvert-scale");
             return e;
         }
     }
