@@ -6249,8 +6249,8 @@
     <message>
       <extracomment>.QGC.MetaData.Facts[catchUpMs].longDesc</extracomment>
       <location filename="../src/Settings/Video.SettingsGroup.json" />
-      <source>Over RTSP on TCP nothing is lost, so when the link cannot keep up the picture falls behind live and stays behind; an SRT stream falls behind the same way when the vehicle sends a picture that is already old. When the delay has grown by more than this for a few seconds, the stream reconnects and jumps to the live picture; the picture holds for a second or two meanwhile. Not while recording. 0 turns this off.</source>
-      <translation>По RTSP через TCP нічого не губиться, тому, коли канал не встигає, картинка відстає від реального часу і так і залишається; потік SRT відстає так само, коли борт віддає вже стару картинку. Якщо відставання зросло більше за це значення й тримається кілька секунд, потік перепідключається й одразу показує живу картинку; на цей час картинка завмирає на секунду-дві. Під час запису не спрацьовує. 0 вимикає.</translation>
+      <source>Over RTSP on TCP nothing is lost, so when the link cannot keep up the picture falls behind live and stays behind; an SRT stream falls behind the same way when the vehicle sends a picture that is already old. When the delay has grown by more than this for a few seconds, the stream reconnects and jumps to the live picture; the picture holds for a second or two meanwhile. The same happens when frames wait inside NX for more than half a second. Not while recording. 0 turns this off.</source>
+      <translation>По RTSP через TCP нічого не губиться, тому, коли канал не встигає, картинка відстає від реального часу і так і залишається; потік SRT відстає так само, коли борт віддає вже стару картинку. Якщо відставання зросло більше за це значення й тримається кілька секунд, потік перепідключається й одразу показує живу картинку; на цей час картинка завмирає на секунду-дві. Те саме відбувається, якщо кадри затримуються всередині NX довше за пів секунди. Під час запису не спрацьовує. 0 вимикає.</translation>
     </message>
     <message>
       <extracomment>.QGC.MetaData.Facts[catchUpMs].label</extracomment>

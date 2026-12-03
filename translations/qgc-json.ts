@@ -6115,7 +6115,7 @@
         <message>
             <extracomment>.QGC.MetaData.Facts[catchUpMs].longDesc</extracomment>
             <location filename="../src/Settings/Video.SettingsGroup.json" />
-            <source>Over RTSP on TCP nothing is lost, so when the link cannot keep up the picture falls behind live and stays behind; an SRT stream falls behind the same way when the vehicle sends a picture that is already old. When the delay has grown by more than this for a few seconds, the stream reconnects and jumps to the live picture; the picture holds for a second or two meanwhile. Not while recording. 0 turns this off.</source>
+            <source>Over RTSP on TCP nothing is lost, so when the link cannot keep up the picture falls behind live and stays behind; an SRT stream falls behind the same way when the vehicle sends a picture that is already old. When the delay has grown by more than this for a few seconds, the stream reconnects and jumps to the live picture; the picture holds for a second or two meanwhile. The same happens when frames wait inside NX for more than half a second. Not while recording. 0 turns this off.</source>
             <translation type="unfinished" />
         </message>
         <message>

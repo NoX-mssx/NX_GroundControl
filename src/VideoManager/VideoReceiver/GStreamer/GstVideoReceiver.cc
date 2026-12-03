@@ -214,6 +214,7 @@ void GstVideoReceiver::start(uint32_t timeout)
             _timing = TimingWindow();
         }
         _timingLoggedMs = 0;
+        _insideBehindWindows = 0;
 
         _teeProbeId = gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, _teeProbe, this, nullptr);
         gst_clear_object(&pad);
@@ -308,6 +309,7 @@ void GstVideoReceiver::start(uint32_t timeout)
         }
 
         gst_bin_add_many(GST_BIN(_pipeline), _source, _tee, decoderQueue, _decoderValve, recorderQueue, _recorderValve, nullptr);
+        _decoderQueue = decoderQueue;
 
         pipelineUp = true;
 
@@ -361,6 +363,7 @@ void GstVideoReceiver::start(uint32_t timeout)
             (void) gst_element_get_state(_pipeline, nullptr, nullptr, GST_CLOCK_TIME_NONE);
             gst_clear_object(&_pipeline);
         }
+        _decoderQueue = nullptr;
 
         if (!pipelineUp) {
             gst_clear_object(&_recorderValve);
@@ -503,6 +506,7 @@ void GstVideoReceiver::stop()
 
         _recorderValve = nullptr;
         _decoderValve = nullptr;
+        _decoderQueue = nullptr;
         _tee = nullptr;
         _source = nullptr;
 
@@ -898,6 +902,22 @@ void GstVideoReceiver::_checkCatchUp()
     static constexpr int kCatchUpTicks = 3;
 
     const int catchUpMs = _activeTuning.catchUpMs;
+
+    // Frames held inside NX for two timing windows in a row (_logVideoTiming)
+    if (_pipeline && (catchUpMs > 0) && (_insideBehindWindows >= 2)) {
+        _insideBehindWindows = 0;
+        if (_fileSink) {
+            qCWarning(GstVideoReceiverLog)
+                << "Video held" << _insideHeldMs << "ms inside NX; not catching up while recording" << name();
+        } else {
+            qCWarning(GstVideoReceiverLog)
+                << "Video held" << _insideHeldMs << "ms inside NX; reconnecting to catch up" << name();
+            // The video manager starts a stopped receiver again
+            stop();
+            return;
+        }
+    }
+
     const qint64 behindMs = _behindMs.load(std::memory_order_relaxed);
     if (!_pipeline || (catchUpMs <= 0) || (behindMs <= catchUpMs)) {
         _behindTicks = 0;
@@ -1368,19 +1388,7 @@ void GstVideoReceiver::_logDecodebin3SelectedCodec(GstElement *decodebin3)
                     emit decoderStatsChanged();
                 }
 
-                // Disable QoS on the internal decoder to prevent cascading
-                // frame drops on live streams.  The videodecoder base class
-                // aggressively advances earliest_time after the first late
-                // frame, causing all subsequent frames to be dropped.
-                g_object_set(child, "qos", FALSE, nullptr);
-                qCDebug(GstVideoReceiverLog) << "Disabled QoS on internal decoder" << featureName;
-
-                // Software decoders can drop damaged frames instead of showing them; the picture then
-                // waits for the next intact key frame rather than flashing blocks or grey.
-                if (g_object_class_find_property(G_OBJECT_GET_CLASS(child), "output-corrupt")) {
-                    g_object_set(child, "output-corrupt", _activeTuning.showDamagedFrames ? TRUE : FALSE, nullptr);
-                    qCDebug(GstVideoReceiverLog) << "Damaged frames" << (_activeTuning.showDamagedFrames ? "shown" : "dropped") << "by" << featureName;
-                }
+                _configureDecoder(child);
             }
         }
         g_value_reset(&value);
@@ -1389,6 +1397,49 @@ void GstVideoReceiver::_logDecodebin3SelectedCodec(GstElement *decodebin3)
     gst_iterator_free(iter);
 }
 
+void GstVideoReceiver::_onDecoderElementAdded(gpointer bin, gpointer subBin, GstElement* element, gpointer data)
+{
+    Q_UNUSED(bin);
+    Q_UNUSED(subBin);
+
+    GstElementFactory* const factory = element ? gst_element_get_factory(element) : nullptr;
+    if (data && factory && gst_element_factory_list_is_type(factory, GST_ELEMENT_FACTORY_TYPE_DECODER)) {
+        static_cast<GstVideoReceiver*>(data)->_configureDecoder(element);
+    }
+}
+
+void GstVideoReceiver::_configureDecoder(GstElement* decoder)
+{
+    GstElementFactory* const factory = gst_element_get_factory(decoder);
+    const gchar* const featureName = factory ? gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)) : "decoder";
+
+    // Disable QoS on the internal decoder to prevent cascading
+    // frame drops on live streams.  The videodecoder base class
+    // aggressively advances earliest_time after the first late
+    // frame, causing all subsequent frames to be dropped.
+    g_object_set(decoder, "qos", FALSE, nullptr);
+    qCDebug(GstVideoReceiverLog) << "Disabled QoS on internal decoder" << featureName;
+
+    // Software decoders can drop damaged frames instead of showing them; the picture then
+    // waits for the next intact key frame rather than flashing blocks or grey.
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(decoder), "output-corrupt")) {
+        g_object_set(decoder, "output-corrupt", _activeTuning.showDamagedFrames ? TRUE : FALSE, nullptr);
+        qCDebug(GstVideoReceiverLog) << "Damaged frames" << (_activeTuning.showDamagedFrames ? "shown" : "dropped")
+                                     << "by" << featureName;
+    }
+
+    // NX: the H.264 decoders built on GstH264Decoder (D3D11, D3D12, NVDEC, VA) put a frame out as soon as it is
+    // decoded only while they take the stream for live and its SPS limits the reordering. Otherwise they hold frames
+    // until their picture buffer is full: up to 16 frames, about a second at 15 fps, and that delay never drains.
+    // Cameras send no B-frames, so the frames can go out at once ("flexible": picture order count steps of up to 2
+    // are taken as in order).
+    GParamSpec* const compliance = g_object_class_find_property(G_OBJECT_GET_CLASS(decoder), "compliance");
+    if (compliance && G_IS_PARAM_SPEC_ENUM(compliance) &&
+        g_enum_get_value_by_nick(G_PARAM_SPEC_ENUM(compliance)->enum_class, "flexible")) {
+        gst_util_set_object_arg(G_OBJECT(decoder), "compliance", "flexible");
+        qCWarning(GstVideoReceiverLog) << "Decoder" << featureName << "puts frames out as soon as they are decoded";
+    }
+}
 
 void GstVideoReceiver::_onNewDecoderPad(GstPad *pad)
 {
@@ -1413,6 +1464,10 @@ bool GstVideoReceiver::_addDecoder(GstElement *src)
     }
 
     (void) gst_object_ref(_decoder);
+    // Configured as decodebin3 adds it, before it sees the stream, and again whenever it swaps decoders
+    if (GST_IS_BIN(_decoder)) {
+        (void) g_signal_connect(_decoder, "deep-element-added", G_CALLBACK(_onDecoderElementAdded), this);
+    }
 
     (void) gst_bin_add(GST_BIN(_pipeline), _decoder);
     (void) gst_element_sync_state_with_parent(_decoder);
@@ -1744,18 +1799,52 @@ void GstVideoReceiver::_logVideoTiming()
     const quint64 replacedNow = (replaced >= _timingReplacedSeen) ? (replaced - _timingReplacedSeen) : replaced;
     _timingReplacedSeen = replaced;
 
+    // Where frames wait between the tee and the sink: in the queue in front of the decoder, or in the decoder
+    guint queuedFrames = 0;
+    if (_decoderQueue) {
+        g_object_get(_decoderQueue, "current-level-buffers", &queuedFrames, nullptr);
+    }
+    qint64 decoderLatencyMs = -1;
+    if (_decoder && GST_IS_BIN(_decoder)) {
+        GstIterator* const it = gst_bin_iterate_elements(GST_BIN(_decoder));
+        GValue item = G_VALUE_INIT;
+        while (it && (gst_iterator_next(it, &item) == GST_ITERATOR_OK)) {
+            GstElement* const child = GST_ELEMENT(g_value_get_object(&item));
+            if (GST_IS_VIDEO_DECODER(child)) {
+                GstClockTime min = 0;
+                gst_video_decoder_get_latency(GST_VIDEO_DECODER(child), &min, nullptr);
+                decoderLatencyMs = GST_CLOCK_TIME_IS_VALID(min) ? static_cast<qint64>(min / GST_MSECOND) : -1;
+            }
+            g_value_reset(&item);
+        }
+        g_value_unset(&item);
+        if (it) {
+            gst_iterator_free(it);
+        }
+    }
+
     const qint64 clockAvgMs = (window.clocked > 0) ? (window.clockSumMs / window.clocked) : 0;
     const qint64 inNxAvgMs = (window.matched > 0) ? (window.inNxSumMs / window.matched) : -1;
+    const double fps = static_cast<double>(window.frames) * 1000.0 / static_cast<double>(elapsedMs);
+
+    // NX: frames normally spend a frame or less inside NX. Held longer, for two windows in a row, the stream is caught
+    // up like one that fell behind live (_checkCatchUp)
+    const qint64 frameMs = (fps > 0.0) ? static_cast<qint64>(1000.0 / fps) : 0;
+    const qint64 insideLimitMs = std::max<qint64>(kInsideLimitMs, 3 * frameMs);
+    _insideHeldMs = inNxAvgMs;
+    _insideBehindWindows = (inNxAvgMs > insideLimitMs) ? (_insideBehindWindows + 1) : 0;
     // A syncing sink holds each frame until its running time plus the latency
     const qint64 screenAvgMs =
         (inNxAvgMs < 0) ? -1 : (inNxAvgMs + (sync ? std::max<qint64>(0, latencyMs - clockAvgMs) : 0));
     const QString label = QStringLiteral("%1 %2").arg(name(), QUrl(_uri).toDisplayString(QUrl::RemoveUserInfo));
+    // The label goes in on its own: an address may hold "%" escapes, which arg() would take for placeholders
     qCWarning(GstVideoReceiverLog).noquote()
+        << QStringLiteral("Video timing %1:").arg(label)
         << QStringLiteral(
-               "Video timing %1: %2 fps; tee->screen avg %3 ms (tee->sink avg %4, max %5 ms); frame time vs "
-               "clock avg %6 ms (%7..%8); sync %9, latency %10 ms; frames the GUI skipped %11")
-               .arg(label)
-               .arg(static_cast<double>(window.frames) * 1000.0 / static_cast<double>(elapsedMs), 0, 'f', 1)
+               "%1 fps; tee->screen avg %2 ms (tee->sink avg %3, max %4 ms); frame time vs clock avg %5 ms "
+               "(%6..%7); sync %8, latency %9 ms; frames the GUI skipped %10; decoder queue %11 frames, "
+               "decoder latency %12 ms")
+               .arg(fps, 0, 'f', 1)
                .arg(screenAvgMs)
                .arg(inNxAvgMs)
                .arg(window.inNxMaxMs)
@@ -1764,7 +1853,9 @@ void GstVideoReceiver::_logVideoTiming()
                .arg(window.clockMaxMs)
                .arg(sync ? QStringLiteral("on") : QStringLiteral("off"))
                .arg(latencyMs)
-               .arg(replacedNow);
+               .arg(replacedNow)
+               .arg(queuedFrames)
+               .arg(decoderLatencyMs);
 }
 
 void GstVideoReceiver::_noteEndOfStream()
@@ -2109,6 +2200,15 @@ gboolean GstVideoReceiver::_onBusMessage(GstBus * /* bus */, GstMessage *msg, gp
         break;
     }
     case GST_MESSAGE_LATENCY:
+        // NX: a decoder announces its output delay here (a full picture buffer is up to 16 frames)
+        if (GST_IS_VIDEO_DECODER(GST_MESSAGE_SRC(msg))) {
+            GstClockTime min = 0;
+            gst_video_decoder_get_latency(GST_VIDEO_DECODER(GST_MESSAGE_SRC(msg)), &min, nullptr);
+            qCWarning(GstVideoReceiverLog).noquote()
+                << QStringLiteral("Decoder %1 latency now %2 ms")
+                       .arg(QString::fromUtf8(GST_MESSAGE_SRC_NAME(msg)))
+                       .arg(GST_CLOCK_TIME_IS_VALID(min) ? static_cast<qint64>(min / GST_MSECOND) : -1);
+        }
         pThis->_worker->dispatch([pThis]() {
             GstElement* pipeline = pThis->_acquirePipelineRef();
             if (pipeline) {

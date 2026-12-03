@@ -108,6 +108,10 @@ private:
     void _shutdownDecodingBranch();
     void _shutdownRecordingBranch();
     void _logDecodebin3SelectedCodec(GstElement *decodebin3);
+    /// QoS, damaged frames and output delay of a decoder inside decodebin3 (any thread)
+    void _configureDecoder(GstElement* decoder);
+    /// decodebin3 "deep-element-added" (bin and sub-bin unused)
+    static void _onDecoderElementAdded(gpointer bin, gpointer subBin, GstElement* element, gpointer data);
 
     bool _needDispatch();
 
@@ -155,6 +159,7 @@ private:
     GstElement *_decoder = nullptr;
     Tuning _activeTuning;  ///< tuning() as it was when this pipeline started; only the worker thread touches it
     GstElement *_decoderValve = nullptr;
+    GstElement* _decoderQueue = nullptr;  ///< Owned by _pipeline; its fill level goes into the video timing log
     GstElement *_fileSink = nullptr;
     GstElement *_pipeline = nullptr;
     mutable QMutex _pipelineMutex;  // serializes _pipeline mutation (worker) vs read in _onBusMessage (streaming thread)
@@ -215,6 +220,9 @@ private:
     size_t _arrivalNext = 0;
     TimingWindow _timing;
     qint64 _timingLoggedMs = 0;        ///< worker thread
+    static constexpr qint64 kInsideLimitMs = 500;  ///< Frames held inside NX longer than this are caught up
+    qint64 _insideHeldMs = 0;                      ///< tee -> sink in the last timing window (worker thread)
+    int _insideBehindWindows = 0;                  ///< Timing windows in a row above the limit (worker thread)
     quint64 _timingReplacedSeen = 0;   ///< "frames-replaced" of the video sink at the last log line
 
     mutable QMutex _decoderNameMutex;  // QString refcount isn't thread-safe across reader/writer threads
