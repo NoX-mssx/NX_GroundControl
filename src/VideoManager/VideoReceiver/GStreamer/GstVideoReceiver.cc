@@ -71,6 +71,22 @@ bool isRecoverableH265PaciError(GstMessage *msg, const GError *error, const gcha
     return factory && (g_strcmp0(GST_OBJECT_NAME(factory), "rtph265depay") == 0);
 }
 
+// Sets an enum or flags property of @p object to @p nick, if the object has the property and the value
+bool setByNick(GObject* object, const char* property, const char* nick)
+{
+    GParamSpec* const spec = g_object_class_find_property(G_OBJECT_GET_CLASS(object), property);
+    if (!spec) {
+        return false;
+    }
+    const bool known =
+        (G_IS_PARAM_SPEC_ENUM(spec) && g_enum_get_value_by_nick(G_PARAM_SPEC_ENUM(spec)->enum_class, nick)) ||
+        (G_IS_PARAM_SPEC_FLAGS(spec) && g_flags_get_value_by_nick(G_PARAM_SPEC_FLAGS(spec)->flags_class, nick));
+    if (known) {
+        gst_util_set_object_arg(object, property, nick);
+    }
+    return known;
+}
+
 // An error message on one line: the element that posted it (name, and factory when the name does not show it),
 // the message, and the debug text, whose "streaming stopped, reason not-linked / not-negotiated" and element path
 // tell which link failed
@@ -1433,11 +1449,18 @@ void GstVideoReceiver::_configureDecoder(GstElement* decoder)
     // until their picture buffer is full: up to 16 frames, about a second at 15 fps, and that delay never drains.
     // Cameras send no B-frames, so the frames can go out at once ("flexible": picture order count steps of up to 2
     // are taken as in order).
-    GParamSpec* const compliance = g_object_class_find_property(G_OBJECT_GET_CLASS(decoder), "compliance");
-    if (compliance && G_IS_PARAM_SPEC_ENUM(compliance) &&
-        g_enum_get_value_by_nick(G_PARAM_SPEC_ENUM(compliance)->enum_class, "flexible")) {
-        gst_util_set_object_arg(G_OBJECT(decoder), "compliance", "flexible");
+    if (setByNick(G_OBJECT(decoder), "compliance", "flexible")) {
         qCWarning(GstVideoReceiverLog) << "Decoder" << featureName << "puts frames out as soon as they are decoded";
+    }
+
+    // NX: the software decoder (avdec, FFmpeg) picks its threading when it opens, by asking upstream whether the
+    // stream is live. Taken for live, it decodes with slice threads; otherwise with frame threads, one frame of
+    // delay per thread (up to 16, about a second at 15 fps) and strict reordering. It opens again on every caps
+    // change, so one answer of "not live" left the picture that far behind for good. Fixed to the live choice.
+    const bool sliceThreads = setByNick(G_OBJECT(decoder), "thread-type", "slice");
+    const bool normalCompliance = setByNick(G_OBJECT(decoder), "std-compliance", "normal");
+    if (sliceThreads || normalCompliance) {
+        qCWarning(GstVideoReceiverLog) << "Decoder" << featureName << "decodes without frame delay (slice threads)";
     }
 }
 
@@ -1686,6 +1709,7 @@ void GstVideoReceiver::_noteFrameArrival(const GstBuffer* buffer)
         return;
     }
     QMutexLocker locker(&_timingMutex);
+    _timing.teeFrames++;
     _arrivals[_arrivalNext] = FrameArrival{GST_BUFFER_PTS(buffer), g_get_monotonic_time()};
     _arrivalNext = (_arrivalNext + 1) % kArrivalSlots;
 }
@@ -1769,7 +1793,7 @@ void GstVideoReceiver::_logVideoTiming()
         window = _timing;
         _timing = TimingWindow();
     }
-    if (!_pipeline || !_videoSink || (window.frames == 0)) {
+    if (!_pipeline || !_videoSink || ((window.frames == 0) && (window.teeFrames == 0))) {
         return;
     }
 
@@ -1823,6 +1847,8 @@ void GstVideoReceiver::_logVideoTiming()
         }
     }
 
+    // Frames that reached the tee but not the decoder: the gate holds the picture until a key frame
+    const int gateDropped = _gateDroppedWindow.exchange(0, std::memory_order_relaxed);
     const qint64 clockAvgMs = (window.clocked > 0) ? (window.clockSumMs / window.clocked) : 0;
     const qint64 inNxAvgMs = (window.matched > 0) ? (window.inNxSumMs / window.matched) : -1;
     const double fps = static_cast<double>(window.frames) * 1000.0 / static_cast<double>(elapsedMs);
@@ -1840,11 +1866,14 @@ void GstVideoReceiver::_logVideoTiming()
     // The label goes in on its own: an address may hold "%" escapes, which arg() would take for placeholders
     qCWarning(GstVideoReceiverLog).noquote()
         << QStringLiteral("Video timing %1:").arg(label)
-        << QStringLiteral(
-               "%1 fps; tee->screen avg %2 ms (tee->sink avg %3, max %4 ms); frame time vs clock avg %5 ms "
-               "(%6..%7); sync %8, latency %9 ms; frames the GUI skipped %10; decoder queue %11 frames, "
-               "decoder latency %12 ms")
+        << QStringLiteral("%1 fps (tee %2 fps, %3 dropped waiting for a key frame);")
                .arg(fps, 0, 'f', 1)
+               .arg(static_cast<double>(window.teeFrames) * 1000.0 / static_cast<double>(elapsedMs), 0, 'f', 1)
+               .arg(gateDropped)
+        << QStringLiteral(
+               "tee->screen avg %1 ms (tee->sink avg %2, max %3 ms); frame time vs clock avg %4 ms "
+               "(%5..%6); sync %7, latency %8 ms; frames the GUI skipped %9; decoder queue %10 frames, "
+               "decoder latency %11 ms")
                .arg(screenAvgMs)
                .arg(inNxAvgMs)
                .arg(window.inNxMaxMs)
@@ -2269,6 +2298,7 @@ GstPadProbeReturn GstVideoReceiver::_decoderKeyframeGate(GstPad *pad, GstPadProb
             (GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_CORRUPTED) ||
              (GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_DISCONT) && GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_DELTA_UNIT)))) {
             self->_decoderGateDropped.store(1, std::memory_order_relaxed);
+            self->_gateDroppedWindow.fetch_add(1, std::memory_order_relaxed);
             self->_decoderWaitsForKeyframe.store(true, std::memory_order_release);
             qCDebug(GstVideoReceiverLog) << "Packets were lost, holding the picture until the next key frame" << self->_uri;
             return GST_PAD_PROBE_DROP;
@@ -2285,6 +2315,7 @@ GstPadProbeReturn GstVideoReceiver::_decoderKeyframeGate(GstPad *pad, GstPadProb
     static constexpr int kMaxFramesWithoutKeyframe = 250;
     if (GST_BUFFER_FLAG_IS_SET(buf, GST_BUFFER_FLAG_DELTA_UNIT) &&
         (self->_decoderGateDropped.fetch_add(1, std::memory_order_relaxed) < kMaxFramesWithoutKeyframe)) {
+        self->_gateDroppedWindow.fetch_add(1, std::memory_order_relaxed);
         return GST_PAD_PROBE_DROP;
     }
 

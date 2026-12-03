@@ -183,6 +183,7 @@ private:
     gulong _keyframeWatchId = 0;
     std::atomic<bool> _decoderWaitsForKeyframe{true};  ///< Set when the decoder valve opens; cleared by the first key frame
     std::atomic<int> _decoderGateDropped{0};            ///< Frames dropped while waiting for that key frame
+    std::atomic<int> _gateDroppedWindow{0};             ///< Frames the gate dropped since the last timing line
     std::atomic<int> _flowKeyframes{0};                 ///< Source diagnostics, reset after every "Source flow" log line
     std::atomic<int> _flowMaxKeyGapMs{0};
     std::atomic<int> _flowDiscont{0};
@@ -205,6 +206,7 @@ private:
     struct TimingWindow
     {
         qint64 frames = 0;      ///< frames at the sink
+        qint64 teeFrames = 0;   ///< frames at the tee
         qint64 matched = 0;     ///< of them, found among _arrivals
         qint64 inNxSumMs = 0;   ///< tee -> sink
         qint64 inNxMaxMs = 0;

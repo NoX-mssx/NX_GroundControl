@@ -9,12 +9,14 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QMetaEnum>
+#include <QtCore/QMutex>
 #include <QtCore/QTimer>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
+#include <QtNetwork/QUdpSocket>
 #include <atomic>
 #include <functional>
 #include <gst/gst.h>
@@ -43,6 +45,10 @@ constexpr int kDisconnectedGraceMs = 2000;
 constexpr qint64 kSettleMs = 10000;
 /// The selected candidate pair may not be in the stats at the moment of connecting: asked once more after this
 constexpr int kPairRetryMs = 1000;
+/// ICE connected but no video this long after: the session ends (normally the first packets come within a second)
+constexpr int kNoMediaMs = static_cast<int>(kSettleMs);
+/// ICE on the routed address alone failed this many times in a row on a host: all addresses are offered there
+constexpr int kRoutedIceFailures = 2;
 constexpr int kStatsIntervalMs = 10000;
 
 constexpr const char* kContextKey = "qgc-whep-context";
@@ -180,6 +186,51 @@ QHash<quint64, Session*>& sessions()
     return s_sessions;
 }
 
+/// Answered sessions in a row on a host that gave no picture with ICE on the routed address alone
+QHash<QString, int>& routedIceFailures()
+{
+    static QHash<QString, int> s_failures;
+    return s_failures;
+}
+
+QMutex& routedIceMutex()
+{
+    static QMutex s_mutex;
+    return s_mutex;
+}
+
+bool useRoutedIce(const QString& host)
+{
+    QMutexLocker locker(&routedIceMutex());
+    return routedIceFailures().value(host) < kRoutedIceFailures;
+}
+
+void noteRoutedIce(const QString& host, bool picture)
+{
+    QMutexLocker locker(&routedIceMutex());
+    if (picture) {
+        (void) routedIceFailures().remove(host);
+        return;
+    }
+    const int failures = ++routedIceFailures()[host];
+    if (failures == kRoutedIceFailures) {
+        qCWarning(GstWhepSourceLog).noquote()
+            << "WHEP: no picture from" << host << "with ICE on the routed address alone; all addresses from now on";
+    }
+}
+
+/// The address of this computer that the system routes to @p remote. A UDP "connect" sends nothing; it only
+/// picks the route.
+QHostAddress routedLocalAddress(const QHostAddress& remote, quint16 port)
+{
+    QUdpSocket socket;
+    socket.connectToHost(remote, port);
+    if (!socket.waitForConnected(500)) {
+        return QHostAddress();
+    }
+    return socket.localAddress();
+}
+
 /// Runs @p fn on the GUI thread with the session, if it is still open
 void withSession(quint64 id, std::function<void(Session&)> fn);
 
@@ -191,12 +242,13 @@ class Session : public QObject
 
 public:
     Session(std::shared_ptr<Shared> shared, GWeakRef* element, const QUrl& endpoint, const QByteArray& authorization,
-            const QString& stream)
+            const QString& stream, bool routedIce)
         : _shared(std::move(shared)),
           _element(element),
           _endpoint(endpoint),
           _authorization(authorization),
-          _stream(stream)
+          _stream(stream),
+          _routedIce(routedIce)
     {
         _nam = new QNetworkAccessManager(this);
         // The server is reached through the tunnel; a system proxy has no route there
@@ -208,6 +260,11 @@ public:
 
         _loss.setSingleShot(true);
         (void) connect(&_loss, &QTimer::timeout, this, [this]() { _fail(_lossReason); });
+
+        _noMedia.setSingleShot(true);
+        _noMedia.setInterval(kNoMediaMs);
+        (void) connect(&_noMedia, &QTimer::timeout, this,
+                       [this]() { _fail(tr("no video %1 s after connecting").arg(kNoMediaMs / 1000)); });
 
         _stats.setInterval(kStatsIntervalMs);
         (void) connect(&_stats, &QTimer::timeout, this, &Session::_requestStats);
@@ -273,6 +330,9 @@ public:
                 if (_connectedMs < 0) {
                     _connectedMs = _age.elapsed();
                     _requestPair();
+                    if (!_gotFrame) {
+                        _noMedia.start();
+                    }
                 }
                 break;
             case GST_WEBRTC_ICE_CONNECTION_STATE_DISCONNECTED:
@@ -315,7 +375,10 @@ public:
 
     void firstFrame()
     {
-        qCInfo(GstWhepSourceLog).noquote() << "WHEP" << _stream << "first video frame after" << _age.elapsed() << "ms";
+        _gotFrame = true;
+        _noMedia.stop();
+        qCWarning(GstWhepSourceLog).noquote()
+            << "WHEP" << _stream << "first video frame after" << _age.elapsed() << "ms";
         WebRtcVideoStatus::instance()->reportWorking(_stream);
     }
 
@@ -337,7 +400,8 @@ public:
         const auto ms = [](double value) {
             return (value >= 0) ? QStringLiteral("%1 ms").arg(qRound(value)) : QStringLiteral("n/a");
         };
-        qCInfo(GstWhepSourceLog).noquote()
+        // A warning, so that it reaches the log file while WHEP is being brought up
+        qCWarning(GstWhepSourceLog).noquote()
             << QStringLiteral(
                    "WHEP %1: %2 fps, %3 kbit/s, lost %4 (%5%), late %6, nack %7, pli %8, rtt %9, jitter %10, %11")
                    .arg(_stream)
@@ -356,9 +420,14 @@ public:
     /// The element is gone: DELETE the server's session (after the offer's answer, if it is still on its way)
     void close()
     {
+        // Answered and connected (or not) without a picture: counts against ICE on the routed address
+        if (_routedIce && (_answered || _gotFrame)) {
+            noteRoutedIce(_endpoint.host(), _gotFrame);
+        }
         _closing = true;
         _offerFallback.stop();
         _loss.stop();
+        _noMedia.stop();
         _stats.stop();
         if (_postReply) {
             return;  // _postFinished goes on from here
@@ -669,6 +738,7 @@ private:
         _failed = true;
         _offerFallback.stop();
         _loss.stop();
+        _noMedia.stop();
         qCWarning(GstWhepSourceLog).noquote() << "WHEP" << _stream << "failed:" << reason;
         WebRtcVideoStatus::instance()->reportProblem(_stream, reason);
         if (GstElement* const webrtc = _elementRef()) {
@@ -706,6 +776,7 @@ private:
     const QUrl _endpoint;
     const QByteArray _authorization;
     const QString _stream;
+    const bool _routedIce;  ///< ICE gathers on the address routed to the server only
 
     QNetworkAccessManager* _nam = nullptr;
     QNetworkReply* _postReply = nullptr;
@@ -716,6 +787,7 @@ private:
     QTimer _offerFallback;
     QTimer _loss;
     QString _lossReason;
+    QTimer _noMedia;
     QTimer _stats;
     QElapsedTimer _age;
     qint64 _postSentMs = 0;
@@ -723,6 +795,7 @@ private:
     int _iceState = -1;
     bool _pairRetried = false;
     bool _answered = false;
+    bool _gotFrame = false;
     bool _failed = false;
     bool _closing = false;
 
@@ -1029,11 +1102,30 @@ GstElement* createSource(const QString& uri, bool audio, unsigned latencyMs, boo
 
     g_object_set(webrtc, "bundle-policy", GST_WEBRTC_BUNDLE_POLICY_MAX_BUNDLE, "latency", latencyMs, nullptr);
     // Media over UDP only: over TCP every lost packet would hold up the ones after it, as with RTSP over TCP
+    const QString stream = streamName(uri);
     GObject* ice = nullptr;
     g_object_get(webrtc, "ice-agent", &ice, nullptr);
+    bool routedIce = false;
     if (ice) {
         if (g_object_class_find_property(G_OBJECT_GET_CLASS(ice), "ice-tcp")) {
             g_object_set(ice, "ice-tcp", FALSE, nullptr);
+        }
+        // Gathering on the address the system routes to the server only. On every address of this computer
+        // (LAN, Wi-Fi, Starlink, virtual adapters) libnice checks pairs that cannot work, and the connection then
+        // took up to 20 s on some attempts. A host where that brought no picture twice gets all addresses.
+        const QHostAddress host(endpoint.host());
+        if (!host.isNull() && (host.protocol() == QAbstractSocket::IPv4Protocol) && useRoutedIce(endpoint.host()) &&
+            g_signal_lookup("add-local-ip-address", G_OBJECT_TYPE(ice))) {
+            const QHostAddress local = routedLocalAddress(
+                host, static_cast<quint16>(endpoint.port(endpoint.scheme() == QStringLiteral("https") ? 443 : 80)));
+            if (!local.isNull() && (local.protocol() == QAbstractSocket::IPv4Protocol)) {
+                gboolean added = FALSE;
+                g_signal_emit_by_name(ice, "add-local-ip-address", local.toString().toUtf8().constData(), &added);
+                routedIce = (added == TRUE);
+                qCWarning(GstWhepSourceLog).noquote()
+                    << "WHEP" << stream << "ICE on" << local.toString()
+                    << (routedIce ? "only, the route to the server" : "could not be set; all addresses");
+            }
         }
         g_object_unref(ice);
     }
@@ -1087,9 +1179,8 @@ GstElement* createSource(const QString& uri, bool audio, unsigned latencyMs, boo
 
     auto* const weak = new GWeakRef;
     g_weak_ref_init(weak, webrtc);
-    const QString stream = streamName(uri);
-    postToGui([shared, weak, endpoint, authorization, stream]() {
-        sessions().insert(shared->id, new Session(shared, weak, endpoint, authorization, stream));
+    postToGui([shared, weak, endpoint, authorization, stream, routedIce]() {
+        sessions().insert(shared->id, new Session(shared, weak, endpoint, authorization, stream, routedIce));
     });
 
     qCInfo(GstWhepSourceLog).noquote() << "WHEP source for" << endpoint.toDisplayString() << "audio" << audio
