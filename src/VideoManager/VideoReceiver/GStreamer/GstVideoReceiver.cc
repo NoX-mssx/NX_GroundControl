@@ -947,6 +947,18 @@ void GstVideoReceiver::_checkCatchUp()
     }
     _behindTicks = 0;
 
+    if (_isWhep) {
+        // WebRTC holds no backlog in NX that a reconnect would drop: the delay builds up before it (the server or
+        // the vehicle's link), and a new session gets the same late picture. Setting one up across a link that lags
+        // can take much longer than the lag lasts, so the session is kept, as a browser does.
+        if (!_behindReported) {
+            _behindReported = true;
+            qCInfo(GstVideoReceiverLog) << "Video is" << behindMs
+                                        << "ms behind live before NX; keeping the WebRTC session" << name();
+        }
+        return;
+    }
+
     if (_fileSink) {
         // Reconnecting would end the recording, which does not start again by itself
         if (!_behindReported) {
