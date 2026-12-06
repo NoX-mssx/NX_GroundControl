@@ -49,6 +49,35 @@ constexpr int kWhepReconnectSec = 2;
 // kEosTimeoutNs: bus wait budget for EOS/ERROR during stop(); 3 s covers slow hw decoders.
 constexpr GstClockTime kEosTimeoutNs = 3 * GST_SECOND;
 
+// While smoothing, frames are shown at once until FramePacer has measured enough of them: any frame up to this late
+constexpr GstClockTimeDiff kShowAtOnceNs = 10 * GST_SECOND;
+
+// The basesink that shows the frames: the sink itself, or the one inside a sink bin (new reference)
+GstElement* innerBaseSink(GstElement* sink)
+{
+    if (GST_IS_BASE_SINK(sink)) {
+        return GST_ELEMENT(gst_object_ref(sink));
+    }
+    if (!GST_IS_BIN(sink)) {
+        return nullptr;
+    }
+    GstElement* found = nullptr;
+    GstIterator* const it = gst_bin_iterate_sinks(GST_BIN(sink));
+    GValue item = G_VALUE_INIT;
+    while (!found && it && (gst_iterator_next(it, &item) == GST_ITERATOR_OK)) {
+        GstElement* const child = GST_ELEMENT(g_value_get_object(&item));
+        if (GST_IS_BASE_SINK(child)) {
+            found = GST_ELEMENT(gst_object_ref(child));
+        }
+        g_value_reset(&item);
+    }
+    g_value_unset(&item);
+    if (it) {
+        gst_iterator_free(it);
+    }
+    return found;
+}
+
 // Refs the element's first src pad into *userData and stops iterating. Resync is handled
 // internally by gst_element_foreach_src_pad (unlike a bare gst_iterator_next loop).
 gboolean grabFirstSrcPad(GstElement * /*element*/, GstPad *pad, gpointer userData)
@@ -1548,12 +1577,22 @@ void GstVideoReceiver::_ensureVideoSinkInPipeline()
     // NX: a live camera is shown as it is decoded by default. Lining frames up by the camera's time stamps lets the
     // picture fall further behind for as long as the camera's clock runs fast of this computer's (1 % is 36 s an
     // hour), and nothing drains that. When the setting asks for it anyway, frames more than 50 ms late are dropped
-    // and QoS events go upstream.
-    const gboolean sync = _syncsToClock() ? TRUE : FALSE;
-    g_object_set(_videoSink, "sync", sync, "qos", sync, NULL);
-    if (g_object_class_find_property(G_OBJECT_GET_CLASS(_videoSink), "max-lateness")) {
-        g_object_set(_videoSink, "max-lateness", static_cast<gint64>(50 * GST_MSECOND), NULL);
+    // and QoS events go upstream. Smoothing also lets the sink wait for each frame's turn, but on a delay that
+    // follows the recent arrivals (_paceFrame), and a frame that comes after its turn is shown, not dropped.
+    GstElement* shown = innerBaseSink(_videoSink);
+    if (shown) {
+        // The sink outlives this pipeline: clear a smoothing delay a previous one left
+        g_object_set(shown, "ts-offset", static_cast<gint64>(0), NULL);
     }
+    const bool pace = _paces() && shown;
+    const gboolean sync = (_syncsToClock() || pace) ? TRUE : FALSE;
+    g_object_set(_videoSink, "sync", sync, "qos", _syncsToClock() ? TRUE : FALSE, NULL);
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(_videoSink), "max-lateness")) {
+        g_object_set(_videoSink, "max-lateness", pace ? static_cast<gint64>(-1) : static_cast<gint64>(50 * GST_MSECOND),
+                     NULL);
+    }
+    _setPaceSink(pace ? shown : nullptr);
+    gst_clear_object(&shown);
 
     (void) gst_object_ref(_videoSink);
     (void) gst_bin_add(GST_BIN(_pipeline), _videoSink);
@@ -1657,9 +1696,10 @@ bool GstVideoReceiver::_addVideoSink(GstPad *pad)
     return true;
 }
 
-void GstVideoReceiver::_noteTeeFrame(const GstBuffer *buffer)
+void GstVideoReceiver::_noteTeeFrame(GstPad* pad, const GstBuffer* buffer)
 {
     _noteFrameArrival(buffer);
+    _paceFrame(pad, buffer);
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     _lastSourceFrameTime.store(QDateTime::currentSecsSinceEpoch(), std::memory_order_relaxed);
     _lastSourceFrameMs.store(nowMs, std::memory_order_relaxed);
@@ -1715,6 +1755,66 @@ void GstVideoReceiver::_noteVideoSinkFrame()
         qCDebug(GstVideoReceiverLog) << "Decoding started";
         emit decodingChanged(_decoding);
     }
+}
+
+void GstVideoReceiver::_setPaceSink(GstElement* sink)
+{
+    QMutexLocker locker(&_paceMutex);
+    if (sink) {
+        (void) gst_object_ref(sink);
+    }
+    gst_clear_object(&_paceSink);
+    _paceSink = sink;
+    _pacer = FramePacer(static_cast<qint64>(_activeTuning.smoothingMs) * GST_MSECOND);
+    _paceOffsetSet = false;
+    _paceDelayMs.store(-1, std::memory_order_relaxed);
+}
+
+void GstVideoReceiver::_paceFrame(GstPad* pad, const GstBuffer* buffer)
+{
+    if (!pad || !buffer || !GST_BUFFER_PTS_IS_VALID(buffer)) {
+        return;
+    }
+    QMutexLocker locker(&_paceMutex);
+    if (!_paceSink) {
+        return;
+    }
+
+    // How long after its time stamp the frame reached the tee, on the pipeline's running time: measured before the
+    // decoder, so the sink's own waiting does not feed back into it
+    GstClock* const clock = gst_element_get_clock(_paceSink);
+    GstEvent* const segmentEvent = gst_pad_get_sticky_event(pad, GST_EVENT_SEGMENT, 0);
+    std::optional<qint64> lateNs;
+    if (clock && segmentEvent) {
+        const GstSegment* segment = nullptr;
+        gst_event_parse_segment(segmentEvent, &segment);
+        const GstClockTime running = gst_segment_to_running_time(segment, GST_FORMAT_TIME, GST_BUFFER_PTS(buffer));
+        const GstClockTime base = gst_element_get_base_time(_paceSink);
+        const GstClockTime now = gst_clock_get_time(clock);
+        if (GST_CLOCK_TIME_IS_VALID(running) && GST_CLOCK_TIME_IS_VALID(base) && (now >= base)) {
+            lateNs = GST_CLOCK_DIFF(running, now - base);
+        }
+    }
+    if (segmentEvent) {
+        gst_event_unref(segmentEvent);
+    }
+    if (clock) {
+        gst_object_unref(clock);
+    }
+    if (!lateNs) {
+        return;
+    }
+
+    // The sink shows a frame at its running time plus the latency plus ts-offset
+    const std::optional<qint64> delayNs = _pacer.add(*lateNs);
+    const qint64 latencyNs = static_cast<qint64>(gst_base_sink_get_latency(GST_BASE_SINK(_paceSink)));
+    const qint64 offsetNs = delayNs ? (*delayNs - latencyNs) : -(latencyNs + kShowAtOnceNs);
+    if (!_paceOffsetSet || (std::llabs(offsetNs - _paceOffsetNs) >= static_cast<qint64>(GST_MSECOND))) {
+        g_object_set(_paceSink, "ts-offset", static_cast<gint64>(offsetNs), NULL);
+        _paceOffsetNs = offsetNs;
+        _paceOffsetSet = true;
+    }
+    _paceDelayMs.store(delayNs ? (*delayNs / static_cast<qint64>(GST_MSECOND)) : -1, std::memory_order_relaxed);
 }
 
 void GstVideoReceiver::_noteFrameArrival(const GstBuffer* buffer)
@@ -1870,12 +1970,23 @@ void GstVideoReceiver::_logVideoTiming()
     // NX: frames normally spend a frame or less inside NX. Held longer, for two windows in a row, the stream is caught
     // up like one that fell behind live (_checkCatchUp)
     const qint64 frameMs = (fps > 0.0) ? static_cast<qint64>(1000.0 / fps) : 0;
-    const qint64 insideLimitMs = std::max<qint64>(kInsideLimitMs, 3 * frameMs);
+    // Smoothing holds frames up to its maximum on purpose, and the frames behind one wait meanwhile
+    const qint64 insideLimitMs =
+        std::max<qint64>(kInsideLimitMs, 3 * frameMs) + (_paces() ? _activeTuning.smoothingMs : 0);
     _insideHeldMs = inNxAvgMs;
     _insideBehindWindows = (inNxAvgMs > insideLimitMs) ? (_insideBehindWindows + 1) : 0;
-    // A syncing sink holds each frame until its running time plus the latency
+    // A syncing sink holds each frame until its running time plus the latency; while smoothing, plus the delay
+    // FramePacer chose instead (none while it still measures)
+    const qint64 paceDelayMs = _paceDelayMs.load(std::memory_order_relaxed);
+    const bool pacing = sync && _paces();
+    const qint64 holdUntilMs = pacing ? std::max<qint64>(0, paceDelayMs) : latencyMs;
     const qint64 screenAvgMs =
-        (inNxAvgMs < 0) ? -1 : (inNxAvgMs + (sync ? std::max<qint64>(0, latencyMs - clockAvgMs) : 0));
+        (inNxAvgMs < 0) ? -1 : (inNxAvgMs + (sync ? std::max<qint64>(0, holdUntilMs - clockAvgMs) : 0));
+    QString syncText = sync ? QStringLiteral("on") : QStringLiteral("off");
+    if (pacing) {
+        syncText = (paceDelayMs < 0) ? QStringLiteral("smoothing (measuring)")
+                                     : QStringLiteral("smoothing to %1 ms after the time stamp").arg(paceDelayMs);
+    }
     const QString label = QStringLiteral("%1 %2").arg(name(), QUrl(_uri).toDisplayString(QUrl::RemoveUserInfo));
     // The label goes in on its own: an address may hold "%" escapes, which arg() would take for placeholders
     qCWarning(GstVideoReceiverLog).noquote()
@@ -1894,7 +2005,7 @@ void GstVideoReceiver::_logVideoTiming()
                .arg(clockAvgMs)
                .arg(window.clockMinMs)
                .arg(window.clockMaxMs)
-               .arg(sync ? QStringLiteral("on") : QStringLiteral("off"))
+               .arg(syncText)
                .arg(latencyMs)
                .arg(replacedNow)
                .arg(queuedFrames)
@@ -1977,6 +2088,7 @@ void GstVideoReceiver::_shutdownDecodingBranch()
 
     _lastVideoFrameTime = 0;
 
+    _setPaceSink(nullptr);
     if (_videoSink) {
         GstObject *parent = gst_element_get_parent(_videoSink);
         if (parent) {
@@ -2355,11 +2467,10 @@ GstPadProbeReturn GstVideoReceiver::_decoderKeyframeGate(GstPad *pad, GstPadProb
 
 GstPadProbeReturn GstVideoReceiver::_teeProbe(GstPad *pad, GstPadProbeInfo *info, gpointer user_data)
 {
-    Q_UNUSED(pad)
-
     if (user_data) {
         GstVideoReceiver *pThis = static_cast<GstVideoReceiver*>(user_data);
-        pThis->_noteTeeFrame(GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_BUFFER ? GST_PAD_PROBE_INFO_BUFFER(info) : nullptr);
+        pThis->_noteTeeFrame(
+            pad, GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_BUFFER ? GST_PAD_PROBE_INFO_BUFFER(info) : nullptr);
     }
 
     return GST_PAD_PROBE_OK;

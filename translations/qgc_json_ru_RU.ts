@@ -6217,6 +6217,30 @@
       <translation>синхронизация,задержка,дополнительно</translation>
     </message>
     <message>
+      <extracomment>.QGC.MetaData.Facts[smoothingMs].shortDesc</extracomment>
+      <location filename="../src/Settings/Video.SettingsGroup.json" />
+      <source>Show frames evenly, holding each up to this long (ms). 0: show them as they arrive.</source>
+      <translation>Показывать кадры равномерно, придерживая каждый не дольше этого (мс). 0 — показывать по приходу.</translation>
+    </message>
+    <message>
+      <extracomment>.QGC.MetaData.Facts[smoothingMs].longDesc</extracomment>
+      <location filename="../src/Settings/Video.SettingsGroup.json" />
+      <source>Over a mobile or satellite link frames often arrive unevenly: two at once, then a gap. Shown as they arrive, the motion is jerky, as if the frame rate were lower. With this on, NX holds each frame until its turn by the camera's time stamps, as a browser does. The hold follows how unevenly the frames arrive at the moment, but is never longer than this, and the delay grows by it. Only while Show frames immediately is on, and not in Low Latency Mode or with Drop late video. 0 turns this off.</source>
+      <translation>По мобильной или спутниковой связи кадры часто приходят неравномерно: два сразу, потом пауза. Если показывать их по приходу, движение выглядит рывками, будто кадров меньше. С этой настройкой NX придерживает каждый кадр до его очереди по меткам времени камеры, как это делает браузер. Запас подстраивается под то, насколько неровно кадры приходят сейчас, но не бывает больше этого значения, и задержка вырастает на него. Работает, только когда включено «Показывать кадры сразу», и не в режиме низкой задержки и не с «Отбрасывать опоздавшее видео». 0 выключает.</translation>
+    </message>
+    <message>
+      <extracomment>.QGC.MetaData.Facts[smoothingMs].label</extracomment>
+      <location filename="../src/Settings/Video.SettingsGroup.json" />
+      <source>Smooth motion, hold up to</source>
+      <translation>Сглаживать движение, придерживать до</translation>
+    </message>
+    <message>
+      <extracomment>.QGC.MetaData.Facts[smoothingMs].keywords</extracomment>
+      <location filename="../src/Settings/Video.SettingsGroup.json" />
+      <source>smooth,jitter,fps,motion,latency,advanced</source>
+      <translation>плавность,сглаживание,джиттер,кадры,задержка,дополнительно</translation>
+    </message>
+    <message>
       <extracomment>.QGC.MetaData.Facts[rtspUseUdp].shortDesc</extracomment>
       <location filename="../src/Settings/Video.SettingsGroup.json" />
       <source>Fetch RTSP video over UDP, falling back to TCP.</source>

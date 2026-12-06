@@ -230,6 +230,18 @@
             "keywords": "sync,latency,advanced"
         },
         {
+            "name": "smoothingMs",
+            "shortDesc": "Show frames evenly, holding each up to this long (ms). 0: show them as they arrive.",
+            "longDesc": "Over a mobile or satellite link frames often arrive unevenly: two at once, then a gap. Shown as they arrive, the motion is jerky, as if the frame rate were lower. With this on, NX holds each frame until its turn by the camera's time stamps, as a browser does. The hold follows how unevenly the frames arrive at the moment, but is never longer than this, and the delay grows by it. Only while Show frames immediately is on, and not in Low Latency Mode or with Drop late video. 0 turns this off.",
+            "type": "uint32",
+            "min": 0,
+            "max": 500,
+            "units": "ms",
+            "default": 150,
+            "label": "Smooth motion, hold up to",
+            "keywords": "smooth,jitter,fps,motion,latency,advanced"
+        },
+        {
             "name": "rtspUseUdp",
             "shortDesc": "Fetch RTSP video over UDP, falling back to TCP.",
             "longDesc": "By default the picture travels inside the RTSP TCP connection, which does not lose packets. UDP is faster to recover on a clean link but loses packets of large key frames on a bad one.",

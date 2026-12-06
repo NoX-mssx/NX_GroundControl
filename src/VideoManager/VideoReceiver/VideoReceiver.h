@@ -43,6 +43,7 @@ public:
         int srtLatencyMs = 400;         ///< Buffer of an SRT source, unless its address sets latency=
         int webrtcLatencyMs = 150;      ///< Jitter buffer of a WebRTC (WHEP) source
         bool showImmediately = false;   ///< Do not line frames up by time stamp
+        int smoothingMs = 0;            ///< Hold frames up to this long to show them evenly; 0: off
         bool rtspUdp = false;           ///< RTSP over UDP with TCP as fallback instead of TCP only
         bool showDamagedFrames = false; ///< Keep showing frames the decoder reports as damaged
         int catchUpMs = 0;              ///< Reconnect an RTSP or SRT stream that fell this far behind live; 0: never

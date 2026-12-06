@@ -13,15 +13,25 @@ namespace RoomVideoSettings
 const QStringList &keys()
 {
     static const QStringList list = {
-        QStringLiteral("aspectRatio"),           QStringLiteral("stretchVideoToWindow"),
-        QStringLiteral("disableWhenDisarmed"),   QStringLiteral("lowLatencyMode"),
-        QStringLiteral("rtpJitterLatencyMs"),    QStringLiteral("srtLatencyMs"),
-        QStringLiteral("showFramesImmediately"), QStringLiteral("rtspUseUdp"),
-        QStringLiteral("catchUpMs"),             QStringLiteral("dropLateVideo"),
-        QStringLiteral("showDamagedFrames"),     QStringLiteral("rtspTimeout"),
-        QStringLiteral("rtspAutoReconnect"),     QStringLiteral("forceVideoDecoder"),
-        QStringLiteral("recordingFormat"),       QStringLiteral("enableStorageLimit"),
-        QStringLiteral("maxVideoSize"),          QStringLiteral("webrtcLatencyMs"),
+        QStringLiteral("aspectRatio"),
+        QStringLiteral("stretchVideoToWindow"),
+        QStringLiteral("disableWhenDisarmed"),
+        QStringLiteral("lowLatencyMode"),
+        QStringLiteral("rtpJitterLatencyMs"),
+        QStringLiteral("srtLatencyMs"),
+        QStringLiteral("showFramesImmediately"),
+        QStringLiteral("rtspUseUdp"),
+        QStringLiteral("catchUpMs"),
+        QStringLiteral("dropLateVideo"),
+        QStringLiteral("showDamagedFrames"),
+        QStringLiteral("rtspTimeout"),
+        QStringLiteral("rtspAutoReconnect"),
+        QStringLiteral("forceVideoDecoder"),
+        QStringLiteral("recordingFormat"),
+        QStringLiteral("enableStorageLimit"),
+        QStringLiteral("maxVideoSize"),
+        QStringLiteral("webrtcLatencyMs"),
+        QStringLiteral("smoothingMs"),
     };
     return list;
 }

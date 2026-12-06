@@ -37,6 +37,7 @@ public:
     DEFINE_SETTINGFACT(srtLatencyMs)
     DEFINE_SETTINGFACT(webrtcLatencyMs)
     DEFINE_SETTINGFACT(showFramesImmediately)
+    DEFINE_SETTINGFACT(smoothingMs)
     DEFINE_SETTINGFACT(rtspUseUdp)
     DEFINE_SETTINGFACT(catchUpMs)
     DEFINE_SETTINGFACT(dropLateVideo)

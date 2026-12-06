@@ -186,6 +186,15 @@ DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, showFramesImmediately)
     return _showFramesImmediatelyFact;
 }
 
+DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, smoothingMs)
+{
+    if (!_smoothingMsFact) {
+        _smoothingMsFact = _createSettingsFact(smoothingMsName);
+        _smoothingMsFact->setUserVisible(kGstEnabled);
+    }
+    return _smoothingMsFact;
+}
+
 DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, rtspUseUdp)
 {
     if (!_rtspUseUdpFact) {

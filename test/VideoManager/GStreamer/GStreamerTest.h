@@ -25,6 +25,7 @@ private slots:
     void _testCompleteInit();
     void _testCreateVideoReceiver();
     void _testDecoderGateOpensOnKeyFrameWithParameterSets();
+    void _testFramePacer();
     void _testRecordingSinkAcceptsElementaryStreams_data();
     void _testRecordingSinkAcceptsElementaryStreams();
     void _testRecordingSinkFinalizesMidStreamH265Mp4();

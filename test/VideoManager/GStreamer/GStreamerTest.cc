@@ -605,6 +605,47 @@ void GStreamerTest::_testDecoderGateOpensOnKeyFrameWithParameterSets()
     QVERIFY(!receiver->_decoderWaitsForKeyframe.load());
 }
 
+void GStreamerTest::_testFramePacer()
+{
+    constexpr qint64 ms = 1000000;
+    // Arrivals 10..90 ms after the time stamps, in a repeating uneven pattern
+    const auto lateAt = [](int frame) { return (10 + ((frame * 37) % 81)) * ms; };
+
+    FramePacer pacer(150 * ms);
+    for (size_t i = 0; i + 1 < FramePacer::kLearnFrames; i++) {
+        QVERIFY(!pacer.add(lateAt(static_cast<int>(i))).has_value());
+    }
+    std::optional<qint64> delay;
+    for (int i = static_cast<int>(FramePacer::kLearnFrames) - 1; i < 400; i++) {
+        delay = pacer.add(lateAt(i));
+        QVERIFY(delay.has_value());
+    }
+    // Shown after nearly all arrivals, plus the decoding margin, and not much later
+    QVERIFY(*delay >= 86 * ms);
+    QVERIFY(*delay <= 10 * ms + 80 * ms + FramePacer::kDecodeMarginNs);
+
+    // Arrivals spread wider than the maximum: held no longer than the maximum past the earliest
+    FramePacer capped(50 * ms);
+    for (int i = 0; i < 400; i++) {
+        delay = capped.add(lateAt(i) * 4);
+    }
+    QVERIFY(delay.has_value());
+    QCOMPARE(*delay, 40 * ms + 50 * ms);
+
+    // A camera clock running fast: frames arrive earlier and earlier against their time stamps, and the delay
+    // follows them down instead of growing
+    FramePacer drifting(150 * ms);
+    for (int i = 0; i < 3000; i++) {
+        delay = drifting.add(lateAt(i) + (2000 * ms) - (i * ms / 2));
+    }
+    QVERIFY(delay.has_value());
+    const qint64 lastEarliest = 10 * ms + (2000 * ms) - (2999 * ms / 2);
+    QVERIFY(*delay <= lastEarliest + 150 * ms + 10 * ms);
+
+    // Time stamps that jump: measured again rather than waited for
+    QVERIFY(!pacer.add(-10000 * ms).has_value());
+}
+
 void GStreamerTest::_testRecordingSinkAcceptsElementaryStreams_data()
 {
     QTest::addColumn<QString>("capsString");
@@ -882,6 +923,7 @@ QGC_GST_SKIP_TEST(_testWritePipelineDotReturnsEmptyOnWriteFailure)
 QGC_GST_SKIP_TEST(_testCompleteInit)
 QGC_GST_SKIP_TEST(_testCreateVideoReceiver)
 QGC_GST_SKIP_TEST(_testDecoderGateOpensOnKeyFrameWithParameterSets)
+QGC_GST_SKIP_TEST(_testFramePacer)
 
 void GStreamerTest::_testRecordingSinkAcceptsElementaryStreams_data()
 {

@@ -84,6 +84,9 @@
                     "setting": "videoSettings.showFramesImmediately"
                 },
                 {
+                    "setting": "videoSettings.smoothingMs"
+                },
+                {
                     "setting": "videoSettings.rtspUseUdp"
                 },
                 {

@@ -6,6 +6,7 @@
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
         VideoReceiver.h
+        FramePacer.h
         StreamLagMeter.h
         VideoBackend.cc
         VideoBackend.h
