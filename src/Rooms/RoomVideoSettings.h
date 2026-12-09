@@ -20,5 +20,5 @@ namespace RoomVideoSettings
 
     /// Sets the values of the known keys (converted and checked against each setting's limits); unknown keys and
     /// invalid values are skipped. Returns the number of settings that changed.
-    int apply(const QJsonObject &settings);
+    int apply(const QJsonObject& received);
 }

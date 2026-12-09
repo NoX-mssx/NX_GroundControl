@@ -75,13 +75,15 @@
             "label": "Video Display Fit"
         },
         {
-            "name": "stretchVideoToWindow",
-            "shortDesc": "Stretch the video over the whole window.",
-            "longDesc": "When on, the picture fills the whole video window whatever the aspect ratio of the stream is, so a 4:3 camera is shown without black bars. When off, the aspect ratio of the stream is kept.",
-            "type": "bool",
-            "default": false,
-            "label": "Stretch video to window",
-            "keywords": "stretch,fill,aspect,4:3,16:9"
+            "name": "pictureFormat",
+            "shortDesc": "Shape of the main picture.",
+            "longDesc": "Camera's own keeps the shape of the stream. Stretch to window fills the whole video window, so a 4:3 camera is shown without black bars. A ratio such as 16:9 or 4:3 stretches the picture to that shape and fits it whole into the window, with black bars where the window is wider or taller.",
+            "type": "uint32",
+            "enumStrings": "Camera's own,Stretch to window,16:9,16:10,4:3,5:4,1:1",
+            "enumValues": "0,1,2,3,4,5,6",
+            "default": 0,
+            "label": "Picture format",
+            "keywords": "stretch,fill,aspect,format,4:3,16:9"
         },
         {
             "name": "showSpeedOverlay",

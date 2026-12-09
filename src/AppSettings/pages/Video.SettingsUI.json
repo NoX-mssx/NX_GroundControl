@@ -60,7 +60,7 @@
                     "showWhen": "!autoStreamConfig && isStreamSource"
                 },
                 {
-                    "setting": "videoSettings.stretchVideoToWindow"
+                    "setting": "videoSettings.pictureFormat"
                 },
                 {
                     "setting": "videoSettings.disableWhenDisarmed",

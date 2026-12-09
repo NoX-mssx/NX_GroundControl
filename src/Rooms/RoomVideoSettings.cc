@@ -14,7 +14,7 @@ const QStringList &keys()
 {
     static const QStringList list = {
         QStringLiteral("aspectRatio"),
-        QStringLiteral("stretchVideoToWindow"),
+        QStringLiteral("pictureFormat"),
         QStringLiteral("disableWhenDisarmed"),
         QStringLiteral("lowLatencyMode"),
         QStringLiteral("rtpJitterLatencyMs"),
@@ -56,8 +56,17 @@ QJsonObject current()
     return values;
 }
 
-int apply(const QJsonObject &settings)
+int apply(const QJsonObject& received)
 {
+    // An admin on a version before the picture formats sends the "Stretch video to window" switch
+    QJsonObject settings = received;
+    const QString legacyStretch = QStringLiteral("stretchVideoToWindow");
+    if (settings.contains(legacyStretch) && !settings.contains(QStringLiteral("pictureFormat"))) {
+        settings.insert(QStringLiteral("pictureFormat"), settings.value(legacyStretch).toBool()
+                                                             ? VideoSettings::kPictureFormatStretch
+                                                             : VideoSettings::kPictureFormatCamera);
+    }
+
     int changed = 0;
     for (auto it = settings.constBegin(); it != settings.constEnd(); ++it) {
         Fact *const setting = fact(it.key());

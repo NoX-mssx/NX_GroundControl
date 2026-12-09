@@ -6337,28 +6337,34 @@
       <translation>втрати,пошкоджені,артефакти,додатково</translation>
     </message>
     <message>
-      <extracomment>.QGC.MetaData.Facts[stretchVideoToWindow].shortDesc</extracomment>
+      <extracomment>.QGC.MetaData.Facts[pictureFormat].shortDesc</extracomment>
       <location filename="../src/Settings/Video.SettingsGroup.json" />
-      <source>Stretch the video over the whole window.</source>
-      <translation>Розтягнути відео на все вікно.</translation>
+      <source>Shape of the main picture.</source>
+      <translation>Форма основної картинки.</translation>
     </message>
     <message>
-      <extracomment>.QGC.MetaData.Facts[stretchVideoToWindow].longDesc</extracomment>
+      <extracomment>.QGC.MetaData.Facts[pictureFormat].longDesc</extracomment>
       <location filename="../src/Settings/Video.SettingsGroup.json" />
-      <source>When on, the picture fills the whole video window whatever the aspect ratio of the stream is, so a 4:3 camera is shown without black bars. When off, the aspect ratio of the stream is kept.</source>
-      <translation>Якщо увімкнено, картинка займає все вікно відео незалежно від пропорцій потоку, тому камера 4:3 показується без чорних смуг. Якщо вимкнено, пропорції потоку зберігаються.</translation>
+      <source>Camera's own keeps the shape of the stream. Stretch to window fills the whole video window, so a 4:3 camera is shown without black bars. A ratio such as 16:9 or 4:3 stretches the picture to that shape and fits it whole into the window, with black bars where the window is wider or taller.</source>
+      <translation>«Як у камери» зберігає форму потоку. «На все вікно» заповнює все вікно відео, тому камера 4:3 показується без чорних смуг. Пропорція на кшталт 16:9 або 4:3 розтягує картинку до цієї форми й вписує її у вікно повністю, з чорними смугами там, де вікно ширше або вище.</translation>
     </message>
     <message>
-      <extracomment>.QGC.MetaData.Facts[stretchVideoToWindow].label</extracomment>
+      <extracomment>.QGC.MetaData.Facts[pictureFormat].enumStrings</extracomment>
       <location filename="../src/Settings/Video.SettingsGroup.json" />
-      <source>Stretch video to window</source>
-      <translation>Розтягнути відео на все вікно</translation>
+      <source>Camera's own,Stretch to window,16:9,16:10,4:3,5:4,1:1</source>
+      <translation>Як у камери,На все вікно,16:9,16:10,4:3,5:4,1:1</translation>
     </message>
     <message>
-      <extracomment>.QGC.MetaData.Facts[stretchVideoToWindow].keywords</extracomment>
+      <extracomment>.QGC.MetaData.Facts[pictureFormat].label</extracomment>
       <location filename="../src/Settings/Video.SettingsGroup.json" />
-      <source>stretch,fill,aspect,4:3,16:9</source>
-      <translation>розтягнути,заповнити,пропорції,4:3,16:9</translation>
+      <source>Picture format</source>
+      <translation>Формат картинки</translation>
+    </message>
+    <message>
+      <extracomment>.QGC.MetaData.Facts[pictureFormat].keywords</extracomment>
+      <location filename="../src/Settings/Video.SettingsGroup.json" />
+      <source>stretch,fill,aspect,format,4:3,16:9</source>
+      <translation>розтягнути,заповнити,пропорції,формат,4:3,16:9</translation>
     </message>
   </context>
   <context>

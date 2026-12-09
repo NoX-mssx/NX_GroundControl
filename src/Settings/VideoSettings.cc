@@ -71,6 +71,20 @@ DECLARE_SETTINGGROUP(Video, "Video")
         settings.endGroup();
     }
 
+    // The "Stretch video to window" switch became one of the picture formats
+    {
+        QSettings settings;
+        settings.beginGroup(settingsGroup);
+        const QString legacy = QStringLiteral("stretchVideoToWindow");
+        if (settings.contains(legacy)) {
+            if (!settings.contains(pictureFormatName) && settings.value(legacy).toBool()) {
+                pictureFormat()->setRawValue(kPictureFormatStretch);
+            }
+            settings.remove(legacy);
+        }
+        settings.endGroup();
+    }
+
     // Set default value for videoSource
     _setDefaults();
 }
@@ -86,7 +100,7 @@ void VideoSettings::_setDefaults()
 
 DECLARE_SETTINGSFACT(VideoSettings, aspectRatio)
 DECLARE_SETTINGSFACT(VideoSettings, videoFit)
-DECLARE_SETTINGSFACT(VideoSettings, stretchVideoToWindow)
+DECLARE_SETTINGSFACT(VideoSettings, pictureFormat)
 DECLARE_SETTINGSFACT(VideoSettings, showSpeedOverlay)
 DECLARE_SETTINGSFACT(VideoSettings, showHomeDistanceOverlay)
 DECLARE_SETTINGSFACT(VideoSettings, showMotorTelemetryOverlay)

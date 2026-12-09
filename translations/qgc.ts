@@ -7876,7 +7876,12 @@ VTOL</source>
       <source>Distance to home</source>
       <translation type="unfinished"></translation>
     </message>
-</context>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Picture format</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 <context>
     <name>FlyViewGripperButton</name>
     <message>

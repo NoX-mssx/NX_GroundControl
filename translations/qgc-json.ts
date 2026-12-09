@@ -6207,28 +6207,35 @@
             <translation type="unfinished" />
         </message>
         <message>
-            <extracomment>.QGC.MetaData.Facts[stretchVideoToWindow].shortDesc</extracomment>
+            <extracomment>.QGC.MetaData.Facts[pictureFormat].shortDesc</extracomment>
             <location filename="../src/Settings/Video.SettingsGroup.json" />
-            <source>Stretch the video over the whole window.</source>
+            <source>Shape of the main picture.</source>
             <translation type="unfinished" />
         </message>
         <message>
-            <extracomment>.QGC.MetaData.Facts[stretchVideoToWindow].longDesc</extracomment>
+            <extracomment>.QGC.MetaData.Facts[pictureFormat].longDesc</extracomment>
             <location filename="../src/Settings/Video.SettingsGroup.json" />
-            <source>When on, the picture fills the whole video window whatever the aspect ratio of the stream is, so a 4:3 camera is shown without black bars. When off, the aspect ratio of the stream is kept.</source>
+            <source>Camera's own keeps the shape of the stream. Stretch to window fills the whole video window, so a 4:3 camera is shown without black bars. A ratio such as 16:9 or 4:3 stretches the picture to that shape and fits it whole into the window, with black bars where the window is wider or taller.</source>
             <translation type="unfinished" />
         </message>
         <message>
-            <extracomment>.QGC.MetaData.Facts[stretchVideoToWindow].label</extracomment>
-            <location filename="../src/Settings/Video.SettingsGroup.json" />
-            <source>Stretch video to window</source>
-            <translation type="unfinished" />
-        </message>
-        <message>
-            <extracomment>.QGC.MetaData.Facts[stretchVideoToWindow].keywords</extracomment>
+            <extracomment>.QGC.MetaData.Facts[pictureFormat].enumStrings</extracomment>
             <translatorcomment>Only use english comma ',' to separate strings</translatorcomment>
             <location filename="../src/Settings/Video.SettingsGroup.json" />
-            <source>stretch,fill,aspect,4:3,16:9</source>
+            <source>Camera's own,Stretch to window,16:9,16:10,4:3,5:4,1:1</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <extracomment>.QGC.MetaData.Facts[pictureFormat].label</extracomment>
+            <location filename="../src/Settings/Video.SettingsGroup.json" />
+            <source>Picture format</source>
+            <translation type="unfinished" />
+        </message>
+        <message>
+            <extracomment>.QGC.MetaData.Facts[pictureFormat].keywords</extracomment>
+            <translatorcomment>Only use english comma ',' to separate strings</translatorcomment>
+            <location filename="../src/Settings/Video.SettingsGroup.json" />
+            <source>stretch,fill,aspect,format,4:3,16:9</source>
             <translation type="unfinished" />
         </message>
         <message>

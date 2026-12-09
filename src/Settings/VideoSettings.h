@@ -19,7 +19,7 @@ public:
     DEFINE_SETTINGFACT(rtspUrl)
     DEFINE_SETTINGFACT(aspectRatio)
     DEFINE_SETTINGFACT(videoFit)
-    DEFINE_SETTINGFACT(stretchVideoToWindow)
+    DEFINE_SETTINGFACT(pictureFormat)
     DEFINE_SETTINGFACT(showSpeedOverlay)
     DEFINE_SETTINGFACT(showHomeDistanceOverlay)
     DEFINE_SETTINGFACT(showMotorTelemetryOverlay)
@@ -67,6 +67,10 @@ public:
     /// reset the active choice to Default if it was pruned. Call after the video backend has
     /// initialized (the registry is empty until then).
     void pruneUnavailableDecoders();
+
+    /// pictureFormat values that are not a fixed ratio (the ratios follow from 2)
+    static constexpr int kPictureFormatCamera = 0;
+    static constexpr int kPictureFormatStretch = 1;
 
     static constexpr const char* videoSourceNoVideo           = QT_TRANSLATE_NOOP("VideoSettings", "No Video Available");
     static constexpr const char* videoDisabled                = QT_TRANSLATE_NOOP("VideoSettings", "Video Stream Disabled");

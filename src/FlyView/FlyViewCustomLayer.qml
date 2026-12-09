@@ -10,6 +10,7 @@ import QtQml.Models
 
 import QGroundControl
 import QGroundControl.Controls
+import QGroundControl.FactControls
 import QGroundControl.FlyView
 import QGroundControl.FlightMap
 
@@ -1129,6 +1130,15 @@ Item {
                 visible:    RoomRadio.supported && RoomRadio.available
                 checked:    RoomRadio.enabled
                 onClicked:  RoomRadio.enabled = checked
+            }
+
+            // The same setting as in the video settings
+            QGCLabel { text: qsTr("Picture format") }
+
+            FactComboBox {
+                fact:           _root._videoSettings.pictureFormat
+                indexModel:     false
+                sizeToContents: true
             }
         }
     }

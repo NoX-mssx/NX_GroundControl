@@ -28,8 +28,13 @@ Item {
     property bool   _switching:         VehicleModelManager.switchingStream
     property bool   _showStreamLoader:  QGroundControl.videoManager.decoding || _switching
     property bool   _showUvcLoader:     QGroundControl.videoManager.isUvc
-    // The picture takes the whole window whatever the aspect ratio of the stream is.
-    property bool   _stretchToWindow:   QGroundControl.settingsManager.videoSettings.stretchVideoToWindow.rawValue
+    // Picture format: the stream's own shape, the whole window, or a fixed ratio the picture is stretched to and
+    // fitted into the window whole (video settings, and the gear menu on this screen)
+    property int    _pictureFormat:     QGroundControl.settingsManager.videoSettings.pictureFormat.rawValue
+    property bool   _stretchToWindow:   _pictureFormat === 1
+    readonly property var _formatRatios: [0, 0, 16 / 9, 16 / 10, 4 / 3, 5 / 4, 1]
+    property double _forcedAr:          (_pictureFormat >= 0 && _pictureFormat < _formatRatios.length)
+                                            ? _formatRatios[_pictureFormat] : 0
 
     property bool   _isMode_FIT_WIDTH:  _fitMode === 0
     property bool   _isMode_FIT_HEIGHT: _fitMode === 1
@@ -108,6 +113,9 @@ Item {
             if(_stretchToWindow){
                 return root.width
             }
+            if(_forcedAr > 0){
+                return (root.width / root.height > _forcedAr) ? root.height * _forcedAr : root.width
+            }
             if(_ar != 0.0){
                 if(_isMode_FIT_HEIGHT
                         || (_isMode_FILL && (root.width/root.height < _ar))
@@ -125,6 +133,9 @@ Item {
         function getHeight() {
             if(_stretchToWindow){
                 return root.height
+            }
+            if(_forcedAr > 0){
+                return (root.width / root.height < _forcedAr) ? root.width / _forcedAr : root.height
             }
             if(_ar != 0.0){
                 if(_isMode_FIT_WIDTH
