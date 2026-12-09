@@ -8173,7 +8173,12 @@ VTOL</source>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
-</context>
+    <message>
+      <location filename="../src/Toolbar/FlyViewToolBar.qml" line="1" />
+      <source>No folder</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 <context>
     <name>FlyViewTopRightPanel</name>
     <message>
@@ -14892,7 +14897,87 @@ Do you wish to proceed?</source>
         <source>tunnel through the room server</source>
         <translation type="unfinished"></translation>
     </message>
-</context>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>+ Folder</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Folder name, e.g. NRK</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Add</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Search: name, board ID, model, tunnel</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>No folder</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>OK</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Show all links of the folder in the connect menu of the main screen, or none</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Rename</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Move up</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Move down</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Delete folder</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Delete Folder</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Delete the folder &quot;%1&quot;? Its links stay, without a folder.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Empty. Choose this folder in a link's settings.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Nothing found.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Folder</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 <context>
     <name>OfflineMapEditor</name>
     <message>
@@ -24274,7 +24359,32 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <source>Delete tunnel</source>
         <translation type="unfinished"></translation>
     </message>
-</context>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>Search: tunnel, link, address</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>No folder</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>Not used by a link</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>admin</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>Nothing found.</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 <context>
     <name>WireGuardTunnel</name>
     <message>
@@ -27234,4 +27344,17 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <translation type="unfinished" />
     </message>
   </context>
+<context>
+    <name>LinkFolders</name>
+    <message>
+      <location filename="../src/Comms/LinkFolders.cc" line="1" />
+      <source>Enter a folder name.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Comms/LinkFolders.cc" line="1" />
+      <source>There is already a folder &quot;%1&quot;.</source>
+      <translation type="unfinished" />
+    </message>
+</context>
 </TS>

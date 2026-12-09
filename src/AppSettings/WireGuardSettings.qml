@@ -29,6 +29,75 @@ Rectangle {
     property var    _parsed:        ({ settings: {}, missing: [], ignored: [] })
     property string _keyOfPublicKey: ""
 
+    property string _search: ""
+
+    readonly property var _linkManager: QGroundControl.linkManager
+
+    function _listedLink(config) {
+        return config && !config.dynamic && config.room === _scope
+    }
+
+    function _matches(entry) {
+        if (_search === "") {
+            return true
+        }
+        const profile = WireGuardTunnel.profile(entry.name)
+        return [ entry.name, entry.link, profile.address ?? "", profile.endpoint ?? "" ]
+            .some(text => String(text).toLowerCase().indexOf(_search) >= 0)
+    }
+
+    /// The tunnels grouped as the links are on the Links tab: by the folder of the link that uses them, a link's
+    /// admin tunnel right after its driving tunnel; then the tunnels no link uses, in their own order.
+    /// Each group: { key, title, framed, free, entries: [{ name, admin, link }] }
+    readonly property var _groups: {
+        LinkFolders.names   // arranged again when the folder order changes
+        const names = WireGuardTunnel.profileNames
+        const links = _linkManager.linkConfigurations
+        const used = []
+        const byFolder = {}
+        const placed = {}
+        for (let i = 0; i < links.count; i++) {
+            const config = links.get(i)
+            if (!_listedLink(config)) {
+                continue
+            }
+            used.push(config.folder)
+            const tunnels = [ [ config.wireGuardProfile, false ], [ config.adminWireGuardProfile, true ] ]
+            for (const [ name, admin ] of tunnels) {
+                if (name !== "" && names.indexOf(name) >= 0 && !placed[name]) {
+                    placed[name] = true
+                    byFolder[config.folder] = (byFolder[config.folder] || []).concat([ { name: name, admin: admin, link: config.name } ])
+                }
+            }
+        }
+        const folders = LinkFolders.arrange(used)
+        const groups = folders.concat([ "" ]).map(folder => ({
+            key:        folder,
+            title:      folder !== "" ? folder : qsTr("No folder"),
+            framed:     folders.length > 0,
+            free:       false,
+            entries:    byFolder[folder] || []
+        }))
+        groups.push({
+            key:        "",
+            title:      qsTr("Not used by a link"),
+            framed:     true,
+            free:       true,
+            entries:    names.filter(name => !placed[name]).map(name => ({ name: name, admin: false, link: "" }))
+        })
+        return groups.filter(group => group.entries.length > 0)
+    }
+
+    /// Moves a tunnel no link uses up or down among those tunnels
+    function _moveFreeTunnel(entries, position, steps) {
+        const target = Math.max(0, Math.min(entries.length - 1, position + steps))
+        if (target === position) {
+            return
+        }
+        const names = WireGuardTunnel.profileNames
+        WireGuardTunnel.moveProfile(names.indexOf(entries[position].name), names.indexOf(entries[target].name))
+    }
+
     function _setValue(key, value) {
         let updated = Object.assign({}, _edit)
         updated[key] = value
@@ -132,7 +201,7 @@ Rectangle {
         anchors.top:        parent.top
         anchors.bottom:     parent.bottom
         anchors.margins:    _margins
-        width:              ScreenTools.defaultFontPixelWidth * 34
+        width:              ScreenTools.defaultFontPixelWidth * 38
         spacing:            _margins * 0.6
 
         RowLayout {
@@ -159,6 +228,12 @@ Rectangle {
             visible:            !WireGuardTunnel.available
         }
 
+        QGCTextField {
+            Layout.fillWidth:   true
+            placeholderText:    qsTr("Search: tunnel, link, address")
+            onTextChanged:      root._search = text.trim().toLowerCase()
+        }
+
         QGCFlickable {
             Layout.fillWidth:   true
             Layout.fillHeight:  true
@@ -171,78 +246,190 @@ Rectangle {
                 spacing:    _margins * 0.5
 
                 Repeater {
-                    model: WireGuardTunnel.profileNames
+                    model: root._groups
 
+                    // The tunnels of a folder's links, or the ones no link uses
                     Rectangle {
-                        id:             tunnelCard
+                        id:             group
                         width:          tunnelListColumn.width
-                        height:         tunnelCardColumn.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.2
+                        height:         groupColumn.height + _pad * 2
                         radius:         ScreenTools.defaultFontPixelHeight
-                        color:          _selected ? Qt.rgba(79 / 255, 209 / 255, 197 / 255, 0.08) : (tunnelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.04))
-                        border.color:   _selected ? qgcPal.buttonHighlight : Qt.rgba(1, 1, 1, 0.10)
+                        color:          modelData.framed ? Qt.rgba(1, 1, 1, 0.025) : "transparent"
+                        border.color:   modelData.framed ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                        visible:        _found > 0
 
-                        required property string modelData
-                        required property int index
+                        required property var modelData
 
-                        z:          tunnelDrag.active ? 10 : 0
-                        opacity:    tunnelDrag.active ? 0.85 : 1
-                        transform:  Translate { y: tunnelDrag.active ? tunnelDrag.activeTranslation.y : 0 }
+                        readonly property real _pad:        modelData.framed ? ScreenTools.defaultFontPixelHeight * 0.3 : 0
+                        readonly property bool _expanded:   root._search !== "" || modelData.free || LinkFolders.collapsed.indexOf(modelData.key) < 0
+                        readonly property int  _found:      modelData.entries.filter(entry => root._matches(entry)).length
 
-                        // Hold the card and drag it up or down to change the order
-                        // target is null: the card is moved visually only, the list order decides where it ends up
-                        DragHandler {
-                            id:                 tunnelDrag
-                            target:             null
-                            xAxis.enabled:      false
-                            grabPermissions:    PointerHandler.CanTakeOverFromAnything
+                        Column {
+                            id:                 groupColumn
+                            anchors.left:       parent.left
+                            anchors.right:      parent.right
+                            anchors.top:        parent.top
+                            anchors.margins:    group._pad
+                            spacing:            _margins * 0.4
 
-                            property real lastY: 0
+                            // The arrow and the name fold and unfold the folder, as on the Links tab
+                            Item {
+                                width:      parent.width
+                                height:     ScreenTools.defaultFontPixelHeight * 2
+                                visible:    group.modelData.framed
 
-                            onActiveTranslationChanged: if (active) lastY = activeTranslation.y
-                            onActiveChanged: {
-                                if (!active) {
-                                    const steps = Math.round(lastY / (tunnelCard.height + tunnelListColumn.spacing))
-                                    lastY = 0
-                                    WireGuardTunnel.moveProfile(tunnelCard.index, Math.max(0, Math.min(WireGuardTunnel.profileNames.length - 1, tunnelCard.index + steps)))
+                                RowLayout {
+                                    anchors.fill:       parent
+                                    anchors.leftMargin: ScreenTools.defaultFontPixelWidth * 0.6
+                                    spacing:            ScreenTools.defaultFontPixelWidth * 0.8
+
+                                    QGCColoredImage {
+                                        Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 0.9
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                        sourceSize.height:      Layout.preferredHeight
+                                        source:                 "/res/nx/ChevronDown.svg"
+                                        color:                  qgcPal.colorGrey
+                                        rotation:               group._expanded ? 0 : -90
+                                        visible:                !group.modelData.free
+                                    }
+                                    QGCColoredImage {
+                                        Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                        sourceSize.height:      Layout.preferredHeight
+                                        source:                 "/res/nx/Folder.svg"
+                                        color:                  qgcPal.buttonHighlight
+                                        visible:                group.modelData.key !== "" && !group.modelData.free
+                                    }
+                                    QGCLabel {
+                                        Layout.fillWidth:   true
+                                        text:               group.modelData.title
+                                        font.weight:        Font.ExtraBold
+                                        elide:              Text.ElideRight
+                                    }
+                                    QGCLabel {
+                                        text:           group.modelData.entries.length
+                                        color:          qgcPal.colorGrey
+                                        font.pointSize: ScreenTools.smallFontPointSize
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill:   parent
+                                    enabled:        root._search === "" && !group.modelData.free
+                                    cursorShape:    Qt.PointingHandCursor
+                                    onClicked:      LinkFolders.setCollapsed(group.modelData.key, group._expanded)
+                                }
+                            }
+
+                            Column {
+                                id:         cardColumn
+                                width:      parent.width
+                                visible:    group._expanded
+                                spacing:    _margins * 0.5
+
+                                Repeater {
+                                    model: group.modelData.entries
+
+                                    Rectangle {
+                                        id:             tunnelCard
+                                        // An admin tunnel sits under its link's driving tunnel, indented
+                                        x:              _indent
+                                        width:          cardColumn.width - _indent
+                                        height:         tunnelCardColumn.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.2
+                                        radius:         ScreenTools.defaultFontPixelHeight
+                                        visible:        root._matches(modelData)
+                                        color:          _selected ? Qt.rgba(79 / 255, 209 / 255, 197 / 255, 0.08) : (tunnelMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.04))
+                                        border.color:   _selected ? qgcPal.buttonHighlight : Qt.rgba(1, 1, 1, 0.10)
+
+                                        required property var modelData
+                                        required property int index
+
+                                        readonly property real _indent:     modelData.admin ? ScreenTools.defaultFontPixelWidth * 2.5 : 0
+                                        readonly property bool _selected:   modelData.name === root._originalName
+                                        readonly property var  _profile:    WireGuardTunnel.profile(modelData.name)
+
+                                        z:          tunnelDrag.active ? 10 : 0
+                                        opacity:    tunnelDrag.active ? 0.85 : 1
+                                        transform:  Translate { y: tunnelDrag.active ? tunnelDrag.activeTranslation.y : 0 }
+
+                                        // The tunnels of links follow the order of their links; the ones no link uses
+                                        // are put in order by holding the card and dragging it up or down.
+                                        // target is null: the card is moved visually only, the list order decides
+                                        // where it ends up
+                                        DragHandler {
+                                            id:                 tunnelDrag
+                                            target:             null
+                                            enabled:            group.modelData.free && root._search === ""
+                                            xAxis.enabled:      false
+                                            grabPermissions:    PointerHandler.CanTakeOverFromAnything
+
+                                            property real lastY: 0
+
+                                            onActiveTranslationChanged: if (active) lastY = activeTranslation.y
+                                            onActiveChanged: {
+                                                if (!active) {
+                                                    const steps = Math.round(lastY / (tunnelCard.height + cardColumn.spacing))
+                                                    lastY = 0
+                                                    root._moveFreeTunnel(group.modelData.entries, tunnelCard.index, steps)
+                                                }
+                                            }
+                                        }
+
+                                        Column {
+                                            id:                     tunnelCardColumn
+                                            anchors.left:           parent.left
+                                            anchors.right:          parent.right
+                                            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth * 1.6
+                                            anchors.rightMargin:    anchors.leftMargin
+                                            anchors.verticalCenter: parent.verticalCenter
+
+                                            RowLayout {
+                                                width:      parent.width
+                                                spacing:    ScreenTools.defaultFontPixelWidth * 0.8
+
+                                                QGCLabel {
+                                                    Layout.fillWidth:   true
+                                                    text:               tunnelCard.modelData.name
+                                                    font.weight:        Font.ExtraBold
+                                                    font.pointSize:     ScreenTools.mediumFontPointSize
+                                                    elide:              Text.ElideRight
+                                                }
+                                                QGCLabel {
+                                                    visible:            tunnelCard.modelData.admin
+                                                    text:               qsTr("admin")
+                                                    color:              qgcPal.buttonHighlight
+                                                    font.weight:        Font.ExtraBold
+                                                    font.pointSize:     ScreenTools.smallFontPointSize
+                                                }
+                                            }
+                                            QGCLabel {
+                                                width:          parent.width
+                                                text:           [ tunnelCard.modelData.link, tunnelCard._profile.address ?? "", tunnelCard._profile.endpoint ?? "" ].filter(function(part) { return part !== "" }).join(" · ")
+                                                color:          qgcPal.colorGrey
+                                                font.pointSize: ScreenTools.smallFontPointSize
+                                                elide:          Text.ElideRight
+                                                visible:        text !== ""
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id:             tunnelMouse
+                                            anchors.fill:   parent
+                                            hoverEnabled:   true
+                                            onClicked:      root._selectProfile(tunnelCard.modelData.name)
+                                        }
+                                    }
                                 }
                             }
                         }
-
-                        readonly property bool _selected:   modelData === root._originalName
-                        readonly property var  _profile:    WireGuardTunnel.profile(modelData)
-
-                        Column {
-                            id:                     tunnelCardColumn
-                            anchors.left:           parent.left
-                            anchors.right:          parent.right
-                            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth * 1.6
-                            anchors.rightMargin:    anchors.leftMargin
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            QGCLabel {
-                                width:          parent.width
-                                text:           tunnelCard.modelData
-                                font.weight:    Font.ExtraBold
-                                font.pointSize: ScreenTools.mediumFontPointSize
-                                elide:          Text.ElideRight
-                            }
-                            QGCLabel {
-                                width:          parent.width
-                                text:           [ tunnelCard._profile.address ?? "", tunnelCard._profile.endpoint ?? "" ].filter(function(part) { return part !== "" }).join(" · ")
-                                color:          qgcPal.colorGrey
-                                font.pointSize: ScreenTools.smallFontPointSize
-                                elide:          Text.ElideRight
-                                visible:        text !== ""
-                            }
-                        }
-
-                        MouseArea {
-                            id:             tunnelMouse
-                            anchors.fill:   parent
-                            hoverEnabled:   true
-                            onClicked:      root._selectProfile(tunnelCard.modelData)
-                        }
                     }
+                }
+
+                QGCLabel {
+                    width:      parent.width
+                    visible:    root._search !== "" && root._groups.every(group => group.entries.every(entry => !root._matches(entry)))
+                    color:      qgcPal.colorGrey
+                    text:       qsTr("Nothing found.")
                 }
             }
         }

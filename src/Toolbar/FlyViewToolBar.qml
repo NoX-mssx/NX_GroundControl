@@ -89,6 +89,9 @@ Item {
         return !config.dynamic && config.showInMenu && config.room === RoomManager.currentRoom
     }
 
+    /// Folder whose links the connect menu shows when the offered links are in several folders; null: the first
+    property var _openFolder: null
+
     function _escapeHtml(text) {
         return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }
@@ -402,6 +405,34 @@ Item {
                     id:         linkPopupLayout
                     spacing:    ScreenTools.defaultFontPixelHeight / 2
 
+                    /// Folders of the links offered, in the Rover page's order; the links without a folder last.
+                    /// One empty name when no offered link is in a folder.
+                    property var _menuFolders: {
+                        LinkFolders.names   // arranged again when the folder order changes
+                        const configs = QGroundControl.linkManager.linkConfigurations
+                        const used = []
+                        for (let i = 0; i < configs.count; i++) {
+                            const config = configs.get(i)
+                            if (control._menuLink(config)) {
+                                used.push(config.folder)
+                            }
+                        }
+                        const folders = LinkFolders.arrange(used).filter(folder => used.indexOf(folder) >= 0)
+                        return (folders.length === 0 || used.indexOf("") >= 0) ? folders.concat([ "" ]) : folders
+                    }
+
+                    function _menuCount(folder) {
+                        const configs = QGroundControl.linkManager.linkConfigurations
+                        let count = 0
+                        for (let i = 0; i < configs.count; i++) {
+                            const config = configs.get(i)
+                            if (control._menuLink(config) && config.folder === folder) {
+                                count++
+                            }
+                        }
+                        return count
+                    }
+
                     property var _linkConfig: {
                         let configs = QGroundControl.linkManager.linkConfigurations
                         for (let i = 0; i < configs.count; i++) {
@@ -486,24 +517,54 @@ Item {
                             }
                         }
 
+                        // The links by folder, as on the Rover page: one folder open at a time. Without folders,
+                        // the links alone.
                         Repeater {
-                            model: QGroundControl.linkManager.linkConfigurations
+                            model: linkPopupLayout._menuFolders
 
-                            delegate: QGCButton {
-                                Layout.fillWidth:       true
-                                text:                   control._menuText(object)
-                                horizontalAlignment:    Text.AlignHCenter
-                                visible:            control._menuLink(object)
-                                enabled:            !object.linkActive && RoomManager.connectingBoard === ""
+                            delegate: ColumnLayout {
+                                id:                 folderColumn
+                                Layout.fillWidth:   true
+                                spacing:            ScreenTools.defaultFontPixelHeight / 4
 
-                                onClicked: {
-                                    if (object.viaHub) {
-                                        // Reserves the vehicle on the room server first; a busy vehicle is reported there
-                                        RoomManager.connectBoard(object.roomBoardId)
-                                    } else {
-                                        QGroundControl.linkManager.createConnectedLink(object)
+                                required property string modelData
+
+                                readonly property var  _folders:    linkPopupLayout._menuFolders
+                                readonly property bool _open:       _folders.length === 1 ||
+                                                                    modelData === (_folders.indexOf(control._openFolder) >= 0 ? control._openFolder : _folders[0])
+
+                                QGCButton {
+                                    Layout.fillWidth:       true
+                                    visible:                folderColumn._folders.length > 1
+                                    text:                   (folderColumn._open ? "▾  " : "▸  ") +
+                                                            control._escapeHtml(folderColumn.modelData !== "" ? folderColumn.modelData : qsTr("No folder")) +
+                                                            "   " + linkPopupLayout._menuCount(folderColumn.modelData)
+                                    horizontalAlignment:    Text.AlignLeft
+                                    fontWeight:             Font.ExtraBold
+                                    backgroundColor:        "transparent"
+                                    onClicked:              control._openFolder = folderColumn.modelData
+                                }
+
+                                Repeater {
+                                    model: QGroundControl.linkManager.linkConfigurations
+
+                                    delegate: QGCButton {
+                                        Layout.fillWidth:       true
+                                        text:                   control._menuText(object)
+                                        horizontalAlignment:    Text.AlignHCenter
+                                        visible:            folderColumn._open && control._menuLink(object) && object.folder === folderColumn.modelData
+                                        enabled:            !object.linkActive && RoomManager.connectingBoard === ""
+
+                                        onClicked: {
+                                            if (object.viaHub) {
+                                                // Reserves the vehicle on the room server first; a busy vehicle is reported there
+                                                RoomManager.connectBoard(object.roomBoardId)
+                                            } else {
+                                                QGroundControl.linkManager.createConnectedLink(object)
+                                            }
+                                            mainWindow.closeIndicatorDrawer()
+                                        }
                                     }
-                                    mainWindow.closeIndicatorDrawer()
                                 }
                             }
                         }

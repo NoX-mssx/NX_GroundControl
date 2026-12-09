@@ -38,6 +38,8 @@ class LinkConfiguration : public QObject
     Q_PROPERTY(QString          boardId             MEMBER _boardId             NOTIFY tunnelSettingsChanged)
     /// Whether the link is offered in the connect menu of the fly view
     Q_PROPERTY(bool             showInMenu          MEMBER _showInMenu          NOTIFY tunnelSettingsChanged)
+    /// Folder the link is filed under on the Rover page and in the connect menu (see LinkFolders), empty for none
+    Q_PROPERTY(QString          folder              MEMBER _folder              NOTIFY tunnelSettingsChanged)
     /// Admin side: key of the NX Hub room this link is published to as a vehicle, empty for a local link
     Q_PROPERTY(QString          room                MEMBER _room                NOTIFY tunnelSettingsChanged)
     /// Admin side: id of the vehicle on the hub, given on the first publish
@@ -106,6 +108,8 @@ public:
     }
     QString boardId() const { return _boardId; }
     bool showInMenu() const { return _showInMenu; }
+    QString folder() const { return _folder; }
+    void setFolder(const QString &folder) { if (_folder != folder) { _folder = folder; emit tunnelSettingsChanged(); } }
     QString room() const { return _room; }
     void setRoom(const QString &room) { if (_room != room) { _room = room; emit tunnelSettingsChanged(); } }
     QString roomBoardId() const { return _roomBoardId; }
@@ -247,6 +251,7 @@ private:
     QString _starlinkAddress;
     QString _boardId;
     bool _showInMenu = true;
+    QString _folder;
     QString _room;
     QString _roomBoardId;
     bool _fromRoom = false;

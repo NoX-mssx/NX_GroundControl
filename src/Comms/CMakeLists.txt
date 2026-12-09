@@ -10,6 +10,8 @@ target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
         LinkConfiguration.cc
         LinkConfiguration.h
+        LinkFolders.cc
+        LinkFolders.h
         LinkInterface.cc
         LinkInterface.h
         LinkManager.cc

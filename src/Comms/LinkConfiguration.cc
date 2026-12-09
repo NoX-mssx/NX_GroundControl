@@ -34,6 +34,7 @@ LinkConfiguration::LinkConfiguration(const LinkConfiguration *copy, QObject *par
     , _starlinkAddress(copy->_starlinkAddress)
     , _boardId(copy->_boardId)
     , _showInMenu(copy->_showInMenu)
+    , _folder(copy->_folder)
     , _room(copy->_room)
     , _roomBoardId(copy->_roomBoardId)
     , _fromRoom(copy->_fromRoom)
@@ -70,6 +71,7 @@ void LinkConfiguration::copyFrom(const LinkConfiguration *source)
     _starlinkAddress = source->_starlinkAddress;
     _boardId = source->_boardId;
     _showInMenu = source->_showInMenu;
+    _folder = source->_folder;
     _room = source->_room;
     _roomBoardId = source->_roomBoardId;
     _fromRoom = source->_fromRoom;
@@ -89,6 +91,7 @@ void LinkConfiguration::loadTunnelSettings(const QSettings &settings, const QStr
     _starlinkAddress = settings.value(root + QStringLiteral("/starlink_address")).toString();
     _boardId = settings.value(root + QStringLiteral("/board_id")).toString();
     _showInMenu = settings.value(root + QStringLiteral("/show_in_menu"), true).toBool();
+    _folder = settings.value(root + QStringLiteral("/folder")).toString();
     _room = settings.value(root + QStringLiteral("/room")).toString();
     _roomBoardId = settings.value(root + QStringLiteral("/room_board_id")).toString();
     _throttleLimitEnabled = settings.value(root + QStringLiteral("/throttle_limit")).toBool();
@@ -122,6 +125,7 @@ void LinkConfiguration::saveTunnelSettings(QSettings &settings, const QString &r
     settings.setValue(root + QStringLiteral("/starlink_address"), _starlinkAddress);
     settings.setValue(root + QStringLiteral("/board_id"), _boardId);
     settings.setValue(root + QStringLiteral("/show_in_menu"), _showInMenu);
+    settings.setValue(root + QStringLiteral("/folder"), _folder);
     settings.setValue(root + QStringLiteral("/room"), _room);
     settings.setValue(root + QStringLiteral("/room_board_id"), _roomBoardId);
     settings.setValue(root + QStringLiteral("/throttle_limit"), _throttleLimitEnabled);

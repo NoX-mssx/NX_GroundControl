@@ -8199,6 +8199,11 @@ VTOL</translation>
       <source>Connected</source>
       <translation>Підключено</translation>
     </message>
+    <message>
+      <location filename="../src/Toolbar/FlyViewToolBar.qml" line="1" />
+      <source>No folder</source>
+      <translation>Без папки</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewTopRightPanel</name>
@@ -14930,6 +14935,86 @@ Do you wish to proceed?</source>
       <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
       <source>tunnel through the room server</source>
       <translation>тунель через сервер кімнати</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>+ Folder</source>
+      <translation>+ Папка</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Folder name, e.g. NRK</source>
+      <translation>Назва папки, напр. НРК</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Add</source>
+      <translation>Додати</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Search: name, board ID, model, tunnel</source>
+      <translation>Пошук: назва, ID борту, модель, тунель</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>No folder</source>
+      <translation>Без папки</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>OK</source>
+      <translation>OK</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Show all links of the folder in the connect menu of the main screen, or none</source>
+      <translation>Показувати в меню підключення на головному екрані всі лінки папки або жодного</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Rename</source>
+      <translation>Перейменувати</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Move up</source>
+      <translation>Вище</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Move down</source>
+      <translation>Нижче</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Delete folder</source>
+      <translation>Видалити папку</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Delete Folder</source>
+      <translation>Видалити папку</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Delete the folder &quot;%1&quot;? Its links stay, without a folder.</source>
+      <translation>Видалити папку «%1»? Її лінки залишаться, без папки.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Empty. Choose this folder in a link's settings.</source>
+      <translation>Порожньо. Виберіть цю папку в налаштуваннях лінка.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Nothing found.</source>
+      <translation>Нічого не знайдено.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Folder</source>
+      <translation>Папка</translation>
     </message>
   </context>
   <context>
@@ -24340,6 +24425,31 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Delete tunnel</source>
       <translation>Видалити тунель</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>Search: tunnel, link, address</source>
+      <translation>Пошук: тунель, лінк, адреса</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>No folder</source>
+      <translation>Без папки</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>Not used by a link</source>
+      <translation>Не прив’язані до лінка</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>admin</source>
+      <translation>адмін</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>Nothing found.</source>
+      <translation>Нічого не знайдено.</translation>
+    </message>
   </context>
   <context>
     <name>WireGuardTunnel</name>
@@ -27301,6 +27411,19 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <location filename="../src/QmlControls/NxSavedToast.qml" line="1" />
       <source>Saved</source>
       <translation>Збережено</translation>
+    </message>
+  </context>
+  <context>
+    <name>LinkFolders</name>
+    <message>
+      <location filename="../src/Comms/LinkFolders.cc" line="1" />
+      <source>Enter a folder name.</source>
+      <translation>Введіть назву папки.</translation>
+    </message>
+    <message>
+      <location filename="../src/Comms/LinkFolders.cc" line="1" />
+      <source>There is already a folder &quot;%1&quot;.</source>
+      <translation>Папка «%1» вже є.</translation>
     </message>
   </context>
 </TS>

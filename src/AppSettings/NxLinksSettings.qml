@@ -42,6 +42,91 @@ Rectangle {
         return null
     }
 
+    /// Search text in lower case; empty shows every link
+    property string _search:        ""
+    /// Folder whose name is being edited on its header, or null
+    property var    _renaming:      null
+    property bool   _addingFolder:  false
+    property string _folderError:   ""
+
+    /// The folders in order: the ones LinkFolders keeps, then any only links name (made by another admin of the room)
+    readonly property var _folders: {
+        LinkFolders.names   // arranged again when the stored order changes
+        const links = _linkManager.linkConfigurations
+        const used = []
+        for (let i = 0; i < links.count; i++) {
+            const config = links.get(i)
+            if (_listed(config)) {
+                used.push(config.folder)
+            }
+        }
+        return LinkFolders.arrange(used)
+    }
+    /// The groups of the list: each folder, then the links without one. Without folders, one plain list.
+    readonly property var _sections: _folders.length > 0 ? _folders.concat([ "" ]) : [ "" ]
+
+    function _matches(config) {
+        if (_search === "") {
+            return true
+        }
+        return [ config.name, config.boardId, config.vehicleModel, config.wireGuardProfile, config.adminWireGuardProfile ]
+            .some(text => String(text).toLowerCase().indexOf(_search) >= 0)
+    }
+
+    function _inSection(config, folder) {
+        return _listed(config) && config.folder === folder && _matches(config)
+    }
+
+    /// A group's links: all, found by the search, offered in the connect menu, connected
+    function _stats(folder) {
+        const links = _linkManager.linkConfigurations
+        let stats = { count: 0, found: 0, shown: 0, connected: 0 }
+        for (let i = 0; i < links.count; i++) {
+            const config = links.get(i)
+            if (!_listed(config) || config.folder !== folder) {
+                continue
+            }
+            stats.count++
+            if (_matches(config)) {
+                stats.found++
+            }
+            if (config.showInMenu) {
+                stats.shown++
+            }
+            if (config.linkActive) {
+                stats.connected++
+            }
+        }
+        return stats
+    }
+
+    function _moveFolder(folder, steps) {
+        const order = _folders.slice()
+        const from = order.indexOf(folder)
+        const to = from + steps
+        if (from < 0 || to < 0 || to >= order.length) {
+            return
+        }
+        order.splice(to, 0, order.splice(from, 1)[0])
+        LinkFolders.setOrder(order)
+    }
+
+    function _addFolder(name) {
+        _folderError = LinkFolders.add(name)
+        if (_folderError === "") {
+            _addingFolder = false
+        }
+    }
+
+    function _renameFolder(from, to) {
+        _folderError = LinkFolders.rename(from, to)
+        if (_folderError === "") {
+            _renaming = null
+            // Room vehicles carry their folder to the other admins
+            RoomManager.publishRoomLinks()
+        }
+    }
+
     // Stored configuration selected in the list (null while adding a new link)
     property var originalConfig:    null
     // Working copy being edited (null when nothing is open)
@@ -113,7 +198,7 @@ Rectangle {
         savedToast.show(qsTr("Link \"%1\" saved").arg(savedName))
     }
 
-    /// Moves a link up or down by a number of listed cards
+    /// Moves a link up or down by a number of cards shown in its folder
     function _moveLink(config, steps) {
         if (steps === 0) {
             return
@@ -121,7 +206,7 @@ Rectangle {
         const links = _linkManager.linkConfigurations
         const listed = []
         for (let i = 0; i < links.count; i++) {
-            if (_listed(links.get(i))) {
+            if (_inSection(links.get(i), config.folder)) {
                 listed.push(i)
             }
         }
@@ -170,14 +255,14 @@ Rectangle {
         NxConfirmDialog { }
     }
 
-    // ---- Left: the configured links ----
+    // ---- Left: the configured links, by folder ----
     ColumnLayout {
         id:                 listColumn
         anchors.left:       parent.left
         anchors.top:        parent.top
         anchors.bottom:     parent.bottom
         anchors.margins:    _margins
-        width:              ScreenTools.defaultFontPixelWidth * 40
+        width:              ScreenTools.defaultFontPixelWidth * 46
         spacing:            _margins * 0.6
 
         RowLayout {
@@ -190,10 +275,66 @@ Rectangle {
                 font.pointSize:     ScreenTools.largeFontPointSize
             }
             QGCButton {
+                text:       qsTr("+ Folder")
+                onClicked: {
+                    root._folderError = ""
+                    root._renaming = null
+                    root._addingFolder = true
+                }
+            }
+            QGCButton {
                 text:       qsTr("+ Add")
                 primary:    true
                 onClicked:  root._openEditor(null)
             }
+        }
+
+        // A new folder: its name, then Enter
+        RowLayout {
+            Layout.fillWidth:   true
+            visible:            root._addingFolder
+            spacing:            ScreenTools.defaultFontPixelWidth
+
+            QGCTextField {
+                id:                 newFolderField
+                Layout.fillWidth:   true
+                placeholderText:    qsTr("Folder name, e.g. NRK")
+                onVisibleChanged: {
+                    if (visible) {
+                        text = ""
+                        forceActiveFocus()
+                    }
+                }
+                onAccepted:             root._addFolder(text)
+                Keys.onEscapePressed:   root._addingFolder = false
+            }
+            QGCButton {
+                text:       qsTr("Add")
+                primary:    true
+                enabled:    newFolderField.text.trim() !== ""
+                onClicked:  root._addFolder(newFolderField.text)
+            }
+            QGCButton {
+                text:       qsTr("Cancel")
+                onClicked: {
+                    root._folderError = ""
+                    root._addingFolder = false
+                }
+            }
+        }
+
+        QGCLabel {
+            Layout.fillWidth:   true
+            visible:            root._folderError !== ""
+            wrapMode:           Text.WordWrap
+            color:              qgcPal.colorOrange
+            text:               root._folderError
+        }
+
+        QGCTextField {
+            Layout.fillWidth:   true
+            placeholderText:    qsTr("Search: name, board ID, model, tunnel")
+            onTextChanged:      root._search = text.trim().toLowerCase()
         }
 
         QGCFlickable {
@@ -208,106 +349,296 @@ Rectangle {
                 spacing:    _margins * 0.5
 
                 Repeater {
-                    model: _linkManager.linkConfigurations
+                    model: root._sections
 
+                    // A folder: its header, then its links. Without folders, the links alone.
                     Rectangle {
-                        id:         linkCard
-                        width:      linkListColumn.width
-                        height:     linkCardRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.2
-                        radius:     ScreenTools.defaultFontPixelHeight
-                        visible:    root._listed(object)
-                        color:      _selected ? Qt.rgba(79 / 255, 209 / 255, 197 / 255, 0.08) : (linkCardMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.04))
-                        border.color: _selected ? qgcPal.buttonHighlight : Qt.rgba(1, 1, 1, 0.10)
+                        id:             section
+                        width:          linkListColumn.width
+                        height:         sectionColumn.height + _pad * 2
+                        radius:         ScreenTools.defaultFontPixelHeight
+                        color:          _framed ? Qt.rgba(1, 1, 1, 0.025) : "transparent"
+                        border.color:   _framed ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                        visible:        root._search !== "" ? _stats.found > 0 : (_folder !== "" || _stats.count > 0 || !_framed)
 
-                        readonly property bool _selected: root.originalConfig === object
+                        required property string modelData
 
-                        z:          linkDrag.active ? 10 : 0
-                        opacity:    linkDrag.active ? 0.85 : 1
-                        transform:  Translate { y: linkDrag.active ? linkDrag.activeTranslation.y : 0 }
+                        readonly property string _folder:       modelData
+                        readonly property bool   _framed:       root._folders.length > 0
+                        readonly property real   _pad:          _framed ? ScreenTools.defaultFontPixelHeight * 0.3 : 0
+                        readonly property var    _stats:        root._stats(_folder)
+                        readonly property bool   _expanded:     root._search !== "" || LinkFolders.collapsed.indexOf(_folder) < 0
+                        readonly property bool   _renamingThis: root._renaming === _folder
 
-                        // Hold the card and drag it up or down to change the order. The step is counted in
-                        // visible cards, since links made by the app itself are not listed.
-                        // target is null: the card is moved visually only, the list order decides where it ends up
-                        DragHandler {
-                            id:                 linkDrag
-                            target:             null
-                            xAxis.enabled:      false
-                            grabPermissions:    PointerHandler.CanTakeOverFromAnything
+                        Column {
+                            id:                 sectionColumn
+                            anchors.left:       parent.left
+                            anchors.right:      parent.right
+                            anchors.top:        parent.top
+                            anchors.margins:    section._pad
+                            spacing:            _margins * 0.4
 
-                            property real lastY: 0
+                            RowLayout {
+                                width:      parent.width
+                                visible:    section._framed
+                                spacing:    ScreenTools.defaultFontPixelWidth * 0.8
 
-                            onActiveTranslationChanged: if (active) lastY = activeTranslation.y
-                            onActiveChanged: {
-                                if (!active) {
-                                    const steps = Math.round(lastY / (linkCard.height + linkListColumn.spacing))
-                                    lastY = 0
-                                    root._moveLink(object, steps)
+                                // The arrow and the name fold and unfold the folder
+                                Item {
+                                    Layout.fillWidth:       true
+                                    Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 2
+                                    visible:                !section._renamingThis
+
+                                    RowLayout {
+                                        anchors.fill:       parent
+                                        anchors.leftMargin: ScreenTools.defaultFontPixelWidth * 0.6
+                                        spacing:            ScreenTools.defaultFontPixelWidth * 0.8
+
+                                        QGCColoredImage {
+                                            Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 0.9
+                                            Layout.preferredHeight: Layout.preferredWidth
+                                            sourceSize.height:      Layout.preferredHeight
+                                            source:                 "/res/nx/ChevronDown.svg"
+                                            color:                  qgcPal.colorGrey
+                                            rotation:               section._expanded ? 0 : -90
+                                        }
+                                        QGCColoredImage {
+                                            Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight
+                                            Layout.preferredHeight: Layout.preferredWidth
+                                            sourceSize.height:      Layout.preferredHeight
+                                            source:                 "/res/nx/Folder.svg"
+                                            color:                  qgcPal.buttonHighlight
+                                            visible:                section._folder !== ""
+                                        }
+                                        QGCLabel {
+                                            Layout.fillWidth:   true
+                                            text:               section._folder !== "" ? section._folder : qsTr("No folder")
+                                            font.weight:        Font.ExtraBold
+                                            elide:              Text.ElideRight
+                                        }
+                                        QGCLabel {
+                                            text:           section._stats.count
+                                            color:          qgcPal.colorGrey
+                                            font.pointSize: ScreenTools.smallFontPointSize
+                                        }
+                                        // Connected links of the folder, in the colour of a connected card's dot
+                                        QGCLabel {
+                                            visible:        section._stats.connected > 0
+                                            text:           "● " + section._stats.connected
+                                            color:          qgcPal.buttonHighlight
+                                            font.pointSize: ScreenTools.smallFontPointSize
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill:   parent
+                                        enabled:        root._search === ""
+                                        cursorShape:    Qt.PointingHandCursor
+                                        onClicked:      LinkFolders.setCollapsed(section._folder, section._expanded)
+                                    }
+                                }
+
+                                QGCTextField {
+                                    id:                     renameField
+                                    Layout.fillWidth:       true
+                                    visible:                section._renamingThis
+                                    onVisibleChanged: {
+                                        if (visible) {
+                                            text = section._folder
+                                            selectAll()
+                                            forceActiveFocus()
+                                        }
+                                    }
+                                    onAccepted:             root._renameFolder(section._folder, text)
+                                    Keys.onEscapePressed:   root._renaming = null
+                                }
+                                QGCButton {
+                                    visible:    section._renamingThis
+                                    text:       qsTr("OK")
+                                    primary:    true
+                                    onClicked:  root._renameFolder(section._folder, renameField.text)
+                                }
+
+                                // All the folder's links in the connect menu, or none of them. Dimmed when only some are.
+                                QGCCheckBox {
+                                    visible:            !section._renamingThis && section._stats.count > 0
+                                    checkable:          false
+                                    checked:            section._stats.shown > 0
+                                    opacity:            (section._stats.shown > 0 && section._stats.shown < section._stats.count) ? 0.5 : 1
+                                    onClicked:          LinkFolders.setShownInMenu(section._folder, section._stats.shown < section._stats.count)
+
+                                    ToolTip.visible:    hovered
+                                    ToolTip.delay:      400
+                                    ToolTip.text:       qsTr("Show all links of the folder in the connect menu of the main screen, or none")
+                                }
+
+                                QGCButton {
+                                    visible:    section._folder !== "" && !section._renamingThis
+                                    text:       "⋮"
+                                    onClicked:  folderMenu.popup()
+                                }
+
+                                QGCMenu {
+                                    id: folderMenu
+
+                                    QGCMenuItem {
+                                        text:           qsTr("Rename")
+                                        onTriggered: {
+                                            root._folderError = ""
+                                            root._addingFolder = false
+                                            root._renaming = section._folder
+                                        }
+                                    }
+                                    QGCMenuItem {
+                                        text:           qsTr("Move up")
+                                        enabled:        root._folders.indexOf(section._folder) > 0
+                                        onTriggered:    root._moveFolder(section._folder, -1)
+                                    }
+                                    QGCMenuItem {
+                                        text:           qsTr("Move down")
+                                        enabled:        root._folders.indexOf(section._folder) < root._folders.length - 1
+                                        onTriggered:    root._moveFolder(section._folder, 1)
+                                    }
+                                    QGCMenuSeparator { }
+                                    QGCMenuItem {
+                                        text:           qsTr("Delete folder")
+                                        onTriggered: {
+                                            const folder = section._folder
+                                            confirmFactory.open({
+                                                title:      qsTr("Delete Folder"),
+                                                message:    qsTr("Delete the folder \"%1\"? Its links stay, without a folder.").arg(folder),
+                                                action:     function () {
+                                                    LinkFolders.remove(folder)
+                                                    RoomManager.publishRoomLinks()
+                                                }
+                                            })
+                                        }
+                                    }
                                 }
                             }
-                        }
 
-                        MouseArea {
-                            id:             linkCardMouse
-                            anchors.fill:   parent
-                            hoverEnabled:   true
-                            onClicked:      root._openEditor(object)
-                        }
-
-                        RowLayout {
-                            id:                     linkCardRow
-                            anchors.left:           parent.left
-                            anchors.right:          parent.right
-                            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth * 1.6
-                            anchors.rightMargin:    ScreenTools.defaultFontPixelWidth
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing:                ScreenTools.defaultFontPixelWidth * 1.2
-
-                            Rectangle {
-                                Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 0.55
-                                Layout.preferredHeight: Layout.preferredWidth
-                                radius:                 width / 2
-                                color:                  object.link ? qgcPal.buttonHighlight : Qt.rgba(1, 1, 1, 0.3)
+                            QGCLabel {
+                                width:          parent.width
+                                visible:        section._framed && section._expanded && section._folder !== "" && section._stats.count === 0
+                                leftPadding:    ScreenTools.defaultFontPixelWidth * 1.6
+                                wrapMode:       Text.WordWrap
+                                color:          qgcPal.colorGrey
+                                font.pointSize: ScreenTools.smallFontPointSize
+                                text:           qsTr("Empty. Choose this folder in a link's settings.")
                             }
 
                             Column {
-                                Layout.fillWidth: true
+                                id:         cardColumn
+                                width:      parent.width
+                                visible:    section._expanded
+                                spacing:    _margins * 0.5
 
-                                QGCLabel {
-                                    width:          parent.width
-                                    text:           object.name
-                                    font.weight:    Font.ExtraBold
-                                    font.pointSize: ScreenTools.mediumFontPointSize
-                                    elide:          Text.ElideRight
-                                }
-                                QGCLabel {
-                                    width:          parent.width
-                                    text:           root._subtitle(object)
-                                    color:          qgcPal.colorGrey
-                                    font.pointSize: ScreenTools.smallFontPointSize
-                                    elide:          Text.ElideRight
-                                }
-                            }
+                                Repeater {
+                                    model: _linkManager.linkConfigurations
 
-                            // On: the link is offered in the connect menu of the main screen
-                            QGCCheckBox {
-                                checked:            object.showInMenu
-                                onClicked:          root._linkManager.setConfigurationShownInMenu(object, checked)
+                                    Rectangle {
+                                        id:         linkCard
+                                        width:      cardColumn.width
+                                        height:     linkCardRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.2
+                                        radius:     ScreenTools.defaultFontPixelHeight
+                                        visible:    root._inSection(object, section._folder)
+                                        color:      _selected ? Qt.rgba(79 / 255, 209 / 255, 197 / 255, 0.08) : (linkCardMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.04))
+                                        border.color: _selected ? qgcPal.buttonHighlight : Qt.rgba(1, 1, 1, 0.10)
 
-                                ToolTip.visible:    hovered
-                                ToolTip.delay:      400
-                                ToolTip.text:       qsTr("Show this link in the connect menu of the main screen")
-                            }
+                                        readonly property bool _selected: root.originalConfig === object
 
-                            QGCButton {
-                                text:       object.linkActive ? qsTr("Disconnect") : qsTr("Connect")
-                                onClicked: {
-                                    if (object.linkActive) {
-                                        root._linkManager.disconnectLinkConfiguration(object)
-                                    } else {
-                                        if (root.originalConfig === object) {
-                                            root._closeEditor()
+                                        z:          linkDrag.active ? 10 : 0
+                                        opacity:    linkDrag.active ? 0.85 : 1
+                                        transform:  Translate { y: linkDrag.active ? linkDrag.activeTranslation.y : 0 }
+
+                                        // Hold the card and drag it up or down to change the order within its folder. The
+                                        // step is counted in cards shown there, since links made by the app itself are
+                                        // not listed. target is null: the card is moved visually only, the list order
+                                        // decides where it ends up.
+                                        DragHandler {
+                                            id:                 linkDrag
+                                            target:             null
+                                            xAxis.enabled:      false
+                                            grabPermissions:    PointerHandler.CanTakeOverFromAnything
+
+                                            property real lastY: 0
+
+                                            onActiveTranslationChanged: if (active) lastY = activeTranslation.y
+                                            onActiveChanged: {
+                                                if (!active) {
+                                                    const steps = Math.round(lastY / (linkCard.height + cardColumn.spacing))
+                                                    lastY = 0
+                                                    root._moveLink(object, steps)
+                                                }
+                                            }
                                         }
-                                        root._linkManager.createConnectedLink(object)
+
+                                        MouseArea {
+                                            id:             linkCardMouse
+                                            anchors.fill:   parent
+                                            hoverEnabled:   true
+                                            onClicked:      root._openEditor(object)
+                                        }
+
+                                        RowLayout {
+                                            id:                     linkCardRow
+                                            anchors.left:           parent.left
+                                            anchors.right:          parent.right
+                                            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth * 1.6
+                                            anchors.rightMargin:    ScreenTools.defaultFontPixelWidth
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            spacing:                ScreenTools.defaultFontPixelWidth * 1.2
+
+                                            Rectangle {
+                                                Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 0.55
+                                                Layout.preferredHeight: Layout.preferredWidth
+                                                radius:                 width / 2
+                                                color:                  object.link ? qgcPal.buttonHighlight : Qt.rgba(1, 1, 1, 0.3)
+                                            }
+
+                                            Column {
+                                                Layout.fillWidth: true
+
+                                                QGCLabel {
+                                                    width:          parent.width
+                                                    text:           object.name
+                                                    font.weight:    Font.ExtraBold
+                                                    font.pointSize: ScreenTools.mediumFontPointSize
+                                                    elide:          Text.ElideRight
+                                                }
+                                                QGCLabel {
+                                                    width:          parent.width
+                                                    text:           root._subtitle(object)
+                                                    color:          qgcPal.colorGrey
+                                                    font.pointSize: ScreenTools.smallFontPointSize
+                                                    elide:          Text.ElideRight
+                                                }
+                                            }
+
+                                            // On: the link is offered in the connect menu of the main screen
+                                            QGCCheckBox {
+                                                checked:            object.showInMenu
+                                                onClicked:          root._linkManager.setConfigurationShownInMenu(object, checked)
+
+                                                ToolTip.visible:    hovered
+                                                ToolTip.delay:      400
+                                                ToolTip.text:       qsTr("Show this link in the connect menu of the main screen")
+                                            }
+
+                                            QGCButton {
+                                                text:       object.linkActive ? qsTr("Disconnect") : qsTr("Connect")
+                                                onClicked: {
+                                                    if (object.linkActive) {
+                                                        root._linkManager.disconnectLinkConfiguration(object)
+                                                    } else {
+                                                        if (root.originalConfig === object) {
+                                                            root._closeEditor()
+                                                        }
+                                                        root._linkManager.createConnectedLink(object)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -330,6 +661,13 @@ Rectangle {
                         }
                         return true
                     }
+                }
+
+                QGCLabel {
+                    width:      parent.width
+                    visible:    root._search !== "" && root._sections.every(folder => root._stats(folder).found === 0)
+                    color:      qgcPal.colorGrey
+                    text:       qsTr("Nothing found.")
                 }
             }
         }
@@ -437,6 +775,16 @@ Rectangle {
                             placeholderText:    qsTr("Board number, e.g. 104")
                             onTextEdited:       root.editingConfig.boardId = text.trim()
                         }
+                    }
+
+                    // The folder the link is listed under here and in the connect menu
+                    LabelledComboBox {
+                        label:      qsTr("Folder")
+                        visible:    root._folders.length > 0
+                        model:      [ qsTr("No folder") ].concat(root._folders)
+                        // Index 0 is "No folder"
+                        Component.onCompleted: currentIndex = root._folders.indexOf(root.editingConfig.folder) + 1
+                        onActivated: (index) => root.editingConfig.folder = index > 0 ? root._folders[index - 1] : ""
                     }
 
                     // Links of a room are its vehicles, given to the room's operators. A copy of a room vehicle made

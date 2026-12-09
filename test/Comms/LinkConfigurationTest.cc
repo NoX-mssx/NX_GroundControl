@@ -1,6 +1,7 @@
 #include "LinkConfigurationTest.h"
 
 #include "LinkConfiguration.h"
+#include "LinkFolders.h"
 #include "TCPLink.h"
 #include "UDPLink.h"
 
@@ -480,6 +481,54 @@ void LinkConfigurationTest::_testAdminTunnelRoundtrip()
     UDPConfiguration target(QStringLiteral("TunnelTarget"));
     target.copyFrom(&loaded);
     QCOMPARE(target.adminWireGuardProfile(), QStringLiteral("admin"));
+}
+
+void LinkConfigurationTest::_testFolderRoundtrip()
+{
+    TestFixtures::TempDirFixture tmpDir;
+    QVERIFY(tmpDir.isValid());
+    QSettings settings(tmpDir.path() + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+    const QString root = QStringLiteral("LinkConfigTest_Folder");
+
+    {
+        UDPConfiguration config(QStringLiteral("FolderSave"));
+        QSignalSpy spy(&config, &LinkConfiguration::tunnelSettingsChanged);
+        config.setFolder(QStringLiteral("Fleet A"));
+        QCOMPARE(spy.count(), 1);
+        config.setFolder(QStringLiteral("Fleet A"));
+        QCOMPARE(spy.count(), 1);
+        config.saveTunnelSettings(settings, root);
+    }
+
+    UDPConfiguration loaded(QStringLiteral("FolderLoad"));
+    loaded.loadTunnelSettings(settings, root);
+    QCOMPARE(loaded.folder(), QStringLiteral("Fleet A"));
+    QCOMPARE(loaded.property("folder").toString(), QStringLiteral("Fleet A"));
+
+    // The link editor works on a copy and copies it back
+    const UDPConfiguration copy(&loaded);
+    QCOMPARE(copy.folder(), QStringLiteral("Fleet A"));
+    UDPConfiguration target(QStringLiteral("FolderTarget"));
+    target.copyFrom(&loaded);
+    QCOMPARE(target.folder(), QStringLiteral("Fleet A"));
+
+    // Links saved before folders existed have none
+    UDPConfiguration old(QStringLiteral("FolderOld"));
+    old.loadTunnelSettings(settings, QStringLiteral("LinkConfigTest_NoFolder"));
+    QVERIFY(old.folder().isEmpty());
+}
+
+void LinkConfigurationTest::_testFolderArrange()
+{
+    // Known folders keep their order, empty ones included; folders only links name follow, once each
+    const QStringList known{QStringLiteral("B"), QStringLiteral("Empty"), QStringLiteral("A")};
+    const QStringList used{QStringLiteral("A"), QString(), QStringLiteral("C"), QStringLiteral("B"),
+                           QStringLiteral("C")};
+    QCOMPARE(LinkFolders::arrangeNames(known, used),
+             (QStringList{QStringLiteral("B"), QStringLiteral("Empty"), QStringLiteral("A"), QStringLiteral("C")}));
+    QCOMPARE(LinkFolders::arrangeNames(QStringList(), used),
+             (QStringList{QStringLiteral("A"), QStringLiteral("C"), QStringLiteral("B")}));
+    QVERIFY(LinkFolders::arrangeNames(QStringList(), QStringList{QString()}).isEmpty());
 }
 
 UT_REGISTER_TEST(LinkConfigurationTest, TestLabel::Unit, TestLabel::Comms)

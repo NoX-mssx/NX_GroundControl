@@ -40,4 +40,6 @@ private slots:
 
     // NX tunnel settings
     void _testAdminTunnelRoundtrip();
+    void _testFolderRoundtrip();
+    void _testFolderArrange();
 };
