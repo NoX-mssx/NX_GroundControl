@@ -1560,6 +1560,100 @@ void Vehicle::_sendRcRelease()
     _joystickAuxRcOverrideActive = false;
 }
 
+uint16_t Vehicle::_buttonRcOr(int channel, uint16_t otherwise) const
+{
+    if ((channel < kButtonRcFirstChannel) || (channel > kButtonRcLastChannel)) {
+        return otherwise;
+    }
+    const uint16_t held = _buttonRcChannels[static_cast<size_t>(channel - 1)].load();
+    return (held != 0) ? held : otherwise;
+}
+
+void Vehicle::setButtonRcChannel(int channel, int pwm)
+{
+    if ((channel < kButtonRcFirstChannel) || (channel > kButtonRcLastChannel)) {
+        qCWarning(VehicleLog) << "Model button RC channel out of range:" << channel;
+        return;
+    }
+    _buttonRcChannels[static_cast<size_t>(channel - 1)] = static_cast<uint16_t>(qBound(800, pwm, 2200));
+    if (!_buttonRcTimer) {
+        _buttonRcTimer = new QTimer(this);
+        // The autopilot drops an override it has not heard for RC_OVERRIDE_TIME (3 s by default)
+        _buttonRcTimer->setInterval(250);
+        (void) connect(_buttonRcTimer, &QTimer::timeout, this, &Vehicle::_sendButtonRcChannels);
+    }
+    _buttonRcTimer->start();
+    _sendButtonRcChannels();
+}
+
+void Vehicle::releaseButtonRcChannels()
+{
+    if (_buttonRcTimer) {
+        _buttonRcTimer->stop();
+    }
+    // MAVLink: on channels 1-8, UINT16_MAX leaves a channel as it is and 0 gives it back to the RC receiver; on
+    // 9-18, 0 leaves it and UINT16_MAX-1 gives it back
+    std::array<uint16_t, kButtonRcLastChannel> values{};
+    bool held = false;
+    for (int channel = 1; channel <= kButtonRcLastChannel; channel++) {
+        const bool wasHeld = _buttonRcChannels[static_cast<size_t>(channel - 1)].exchange(0) != 0;
+        held |= wasHeld;
+        const int value = (channel <= 8) ? (wasHeld ? 0 : UINT16_MAX) : (wasHeld ? UINT16_MAX - 1 : 0);
+        values[static_cast<size_t>(channel - 1)] = static_cast<uint16_t>(value);
+    }
+    const SharedLinkInterfacePtr sharedLink = _vehicleLinkManager ? _vehicleLinkManager->primaryLink().lock() : nullptr;
+    if (!held || !sharedLink || sharedLink->linkConfiguration()->isHighLatency() || _drivenByUdpRc() ||
+        (_localRcState.load() != LocalRcRemote)) {
+        return;
+    }
+    mavlink_message_t message;
+    mavlink_msg_rc_channels_override_pack_chan(
+        static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()),
+        static_cast<uint8_t>(MAVLinkProtocol::getComponentId()),
+        sharedLink->mavlinkChannel(),
+        &message,
+        static_cast<uint8_t>(_systemID),
+        static_cast<uint8_t>(_defaultComponentId),
+        values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7],
+        values[8], values[9], values[10], values[11], values[12], values[13], values[14], values[15],
+        values[16], values[17]);
+    sendMessageOnLinkThreadSafe(sharedLink.get(), message);
+}
+
+void Vehicle::_sendButtonRcChannels()
+{
+    // As the TX12's channels: nothing while the local HotRC remote has the vehicle or a UDP RC stream drives it
+    const SharedLinkInterfacePtr sharedLink = _vehicleLinkManager ? _vehicleLinkManager->primaryLink().lock() : nullptr;
+    if (!sharedLink || sharedLink->linkConfiguration()->isHighLatency() || _drivenByUdpRc() ||
+        (_localRcState.load() != LocalRcRemote)) {
+        return;
+    }
+    std::array<uint16_t, kButtonRcLastChannel> values{};
+    bool held = false;
+    for (int channel = 1; channel <= kButtonRcLastChannel; channel++) {
+        const uint16_t value = _buttonRcChannels[static_cast<size_t>(channel - 1)].load();
+        held |= (value != 0);
+        // A channel no button holds is left as it is: the sticks' and the joystick axes' stay theirs
+        values[static_cast<size_t>(channel - 1)] =
+            (value != 0) ? value : static_cast<uint16_t>((channel <= 8) ? UINT16_MAX : 0);
+    }
+    if (!held) {
+        return;
+    }
+    mavlink_message_t message;
+    mavlink_msg_rc_channels_override_pack_chan(
+        static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()),
+        static_cast<uint8_t>(MAVLinkProtocol::getComponentId()),
+        sharedLink->mavlinkChannel(),
+        &message,
+        static_cast<uint8_t>(_systemID),
+        static_cast<uint8_t>(_defaultComponentId),
+        values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7],
+        values[8], values[9], values[10], values[11], values[12], values[13], values[14], values[15],
+        values[16], values[17]);
+    sendMessageOnLinkThreadSafe(sharedLink.get(), message);
+}
+
 bool Vehicle::_drivenByUdpRc() const
 {
     const SharedLinkInterfacePtr sharedLink = _vehicleLinkManager ? _vehicleLinkManager->primaryLink().lock() : nullptr;
@@ -3237,12 +3331,12 @@ void Vehicle::sendJoystickAuxRcOverrideThreadSafe(const std::array<uint16_t, kAu
             UINT16_MAX,                         // chan2: ignore
             UINT16_MAX,                         // chan3: ignore
             UINT16_MAX,                         // chan4: ignore
-            0,                                  // chan5: release (MAVLink standard: 0 = release override)
-            0,                                  // chan6: release
-            0,                                  // chan7: release
-            0,                                  // chan8: release
-            static_cast<uint16_t>(UINT16_MAX - 1),  // chan9: release (extension field: UINT16_MAX-1 = release)
-            static_cast<uint16_t>(UINT16_MAX - 1),  // chan10: release
+            _buttonRcOr(5, 0),                  // chan5: release (MAVLink standard: 0 = release override)
+            _buttonRcOr(6, 0),                  // chan6: release; NX: unless a model button holds it
+            _buttonRcOr(7, 0),                  // chan7: release
+            _buttonRcOr(8, 0),                  // chan8: release
+            _buttonRcOr(9, static_cast<uint16_t>(UINT16_MAX - 1)),   // chan9: release (extension field: UINT16_MAX-1 = release)
+            _buttonRcOr(10, static_cast<uint16_t>(UINT16_MAX - 1)),  // chan10: release
             0,                                  // chan11–18: not used
             0,
             0,
@@ -3267,12 +3361,13 @@ void Vehicle::sendJoystickAuxRcOverrideThreadSafe(const std::array<uint16_t, kAu
         UINT16_MAX,                         // chan2: ignore
         UINT16_MAX,                         // chan3: ignore
         UINT16_MAX,                         // chan4: ignore
-        channelEnabled[0] ? channelValues[0] : static_cast<uint16_t>(0),           // chan5: value or release
-        channelEnabled[1] ? channelValues[1] : static_cast<uint16_t>(0),           // chan6: value or release
-        channelEnabled[2] ? channelValues[2] : static_cast<uint16_t>(0),           // chan7: value or release
-        channelEnabled[3] ? channelValues[3] : static_cast<uint16_t>(0),           // chan8: value or release
-        channelEnabled[4] ? channelValues[4] : static_cast<uint16_t>(UINT16_MAX - 1),  // chan9: value or release (extension field)
-        channelEnabled[5] ? channelValues[5] : static_cast<uint16_t>(UINT16_MAX - 1),  // chan10: value or release (extension field)
+        // NX: a channel no axis drives keeps the value a model button holds on it
+        channelEnabled[0] ? channelValues[0] : _buttonRcOr(5, 0),              // chan5: value or release
+        channelEnabled[1] ? channelValues[1] : _buttonRcOr(6, 0),              // chan6: value or release
+        channelEnabled[2] ? channelValues[2] : _buttonRcOr(7, 0),              // chan7: value or release
+        channelEnabled[3] ? channelValues[3] : _buttonRcOr(8, 0),              // chan8: value or release
+        channelEnabled[4] ? channelValues[4] : _buttonRcOr(9, static_cast<uint16_t>(UINT16_MAX - 1)),   // chan9: value or release (extension field)
+        channelEnabled[5] ? channelValues[5] : _buttonRcOr(10, static_cast<uint16_t>(UINT16_MAX - 1)),  // chan10: value or release (extension field)
         0,                                  // chan11–18: not used
         0,
         0,

@@ -443,6 +443,14 @@ public:
     static constexpr int kAuxRcOverrideChannelCount = 6; ///< Number of RC channels overridden (channels 5–10)
     void sendJoystickAuxRcOverrideThreadSafe(const std::array<uint16_t, kAuxRcOverrideChannelCount> &channelValues, const std::array<bool, kAuxRcOverrideChannelCount> &channelEnabled, bool useRcOverride);
 
+    /// NX: RC channels held by vehicle-model buttons, sent as the TX12's channels are (RC_CHANNELS_OVERRIDE) and
+    /// repeated so the autopilot keeps them. Channels 1–4 are the sticks' and are never taken.
+    static constexpr int kButtonRcFirstChannel = 5;
+    static constexpr int kButtonRcLastChannel = 18;
+    void setButtonRcChannel(int channel, int pwm);
+    /// Gives every channel a button held back to the RC receiver
+    void releaseButtonRcChannels();
+
     // Property accesors
     int id() const{ return _systemID; }
     int compId() const{ return _compID; }
@@ -980,6 +988,13 @@ private:
     bool            _allSensorsHealthy                      = true;
     VehicleSigningController* _signingController            = nullptr;
     std::atomic<bool> _joystickAuxRcOverrideActive           = false;
+
+    // NX: RC channels held by vehicle-model buttons (setButtonRcChannel); 0: not held. Read by the joystick thread.
+    void _sendButtonRcChannels();
+    /// The value a button holds on channel (1-based), or @p otherwise
+    uint16_t _buttonRcOr(int channel, uint16_t otherwise) const;
+    std::array<std::atomic<uint16_t>, kButtonRcLastChannel> _buttonRcChannels{};
+    QTimer*         _buttonRcTimer                          = nullptr;
 
     // NX: local HotRC control (setLocalRcControl)
     enum LocalRcState { LocalRcRemote = 0, LocalRcLocal = 1, LocalRcResuming = 2 };

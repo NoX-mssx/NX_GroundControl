@@ -189,7 +189,10 @@ QVariantMap modelFromExchange(const QJsonObject &exchange)
         const QJsonArray exchangeFunctions = button.value(QLatin1String("functionsArray")).toArray();
         for (const QJsonValue &functionValue : exchangeFunctions) {
             const QJsonObject function = functionValue.toObject();
-            const bool gpio = function.value(QLatin1String("signal")).toString().compare(QLatin1String("GPIO"), Qt::CaseInsensitive) == 0;
+            const QString signal = function.value(QLatin1String("signal")).toString();
+            const bool gpio = signal.compare(QLatin1String("GPIO"), Qt::CaseInsensitive) == 0;
+            // NX only: an RC channel instead of a servo output
+            const bool rc = signal.compare(QLatin1String("RC"), Qt::CaseInsensitive) == 0;
             const int value = function.value(QLatin1String("value")).toInt();
             // Nova files have no off value; pick the opposite end of the range.
             const int offValue = function.contains(QLatin1String("offValue")) ? function.value(QLatin1String("offValue")).toInt()
@@ -201,7 +204,7 @@ QVariantMap modelFromExchange(const QJsonObject &exchange)
             }
             functions.append(QVariantMap{
                 {QStringLiteral("channel"), function.value(QLatin1String("channel")).toInt()},
-                {QStringLiteral("kind"), gpio ? QStringLiteral("gpio") : QStringLiteral("pwm")},
+                {QStringLiteral("kind"), gpio ? QStringLiteral("gpio") : (rc ? QStringLiteral("rc") : QStringLiteral("pwm"))},
                 {QStringLiteral("value"), value},
                 {QStringLiteral("offValue"), offValue},
                 {QStringLiteral("sendOff"), function.value(QLatin1String("sendOff")).toBool(true)},
@@ -269,14 +272,15 @@ QJsonObject modelToExchange(const QVariantMap &model)
         const QVariantList buttonFunctions = button.value(QStringLiteral("functions")).toList();
         for (const QVariant &functionVar : buttonFunctions) {
             const QVariantMap function = functionVar.toMap();
-            const bool gpio = function.value(QStringLiteral("kind")).toString() == QLatin1String("gpio");
+            const QString kind = function.value(QStringLiteral("kind")).toString();
             QJsonArray steps;
             for (const int step : functionSteps(function)) {
                 steps.append(step);
             }
             functions.append(QJsonObject{
                 {QStringLiteral("channel"), function.value(QStringLiteral("channel")).toInt()},
-                {QStringLiteral("signal"), gpio ? QStringLiteral("GPIO") : QStringLiteral("PWM")},
+                {QStringLiteral("signal"), (kind == QLatin1String("gpio")) ? QStringLiteral("GPIO")
+                                           : ((kind == QLatin1String("rc")) ? QStringLiteral("RC") : QStringLiteral("PWM"))},
                 {QStringLiteral("value"), function.value(QStringLiteral("value")).toInt()},
                 {QStringLiteral("offValue"), functionOffValue(function)},
                 {QStringLiteral("sendOff"), functionSendsOff(function)},
@@ -408,6 +412,10 @@ void VehicleModelManager::_updateActiveModel()
         return;
     }
     _activeModel = activeModel;
+    // RC channels the previous model's buttons held go back to the RC receiver
+    if (_activeVehicle) {
+        _activeVehicle->releaseButtonRcChannels();
+    }
     // A different vehicle starts with all its buttons shown as off, and no value of a several-value button chosen
     _buttonStates.clear();
     _buttonSteps.clear();
@@ -681,7 +689,13 @@ void VehicleModelManager::_endStreamSwitch()
 
 void VehicleModelManager::_sendFunction(const QVariantMap &function, int value)
 {
-    const bool gpio = function.value(QStringLiteral("kind")).toString() == QLatin1String("gpio");
+    const QString kind = function.value(QStringLiteral("kind")).toString();
+    if (kind == QLatin1String("rc")) {
+        // An RC channel, as if from the TX12: held and repeated by the vehicle until another value or a new model
+        _activeVehicle->setButtonRcChannel(function.value(QStringLiteral("channel")).toInt(), value);
+        return;
+    }
+    const bool gpio = kind == QLatin1String("gpio");
     _activeVehicle->sendMavCommand(_activeVehicle->defaultComponentId(),
                                    gpio ? MAV_CMD_DO_SET_RELAY : MAV_CMD_DO_SET_SERVO,
                                    true,
@@ -811,7 +825,9 @@ void VehicleModelManager::_servoOutputsChanged(const QVector<int> &values)
             const QVariantMap function = functionVar.toMap();
             const int channel = function.value(QStringLiteral("channel")).toInt();
             const QList<int> steps = functionSteps(function);
-            if ((function.value(QStringLiteral("kind")).toString() == QLatin1String("gpio")) || steps.isEmpty() ||
+            // Only servo outputs are reported back; an RC channel keeps the value chosen here
+            const QString kind = function.value(QStringLiteral("kind")).toString();
+            if ((kind == QLatin1String("gpio")) || (kind == QLatin1String("rc")) || steps.isEmpty() ||
                 (channel < 1) || (channel > values.count()) || (values.at(channel - 1) < 0)) {
                 continue;
             }

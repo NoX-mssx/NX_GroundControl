@@ -23901,7 +23901,17 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <source>On arm: back to the value before the disarm</source>
         <translation type="unfinished"></translation>
     </message>
-</context>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>RC channel</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>RC channel: a transmitter channel from 5 to 18, sent as if from the TX12 (RC override) and held while NX Rover is connected. The vehicle does what its RCx_OPTION for that channel says. Not sent while the local HotRC remote has the vehicle; RC_OVERRIDE_TIME must not be 0.</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 <context>
     <name>VehicleRotationCal</name>
     <message>

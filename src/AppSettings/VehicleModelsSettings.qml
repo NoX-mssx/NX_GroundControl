@@ -802,23 +802,30 @@ Rectangle {
 
                                 property var fn: buttonGroup.button.functions[index]
 
-                                // Servo output number for PWM, relay number for GPIO
+                                // Servo output number for PWM, relay number for GPIO, transmitter channel (5-18) for RC
                                 QGCTextField {
                                     Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
                                     text:                   functionRow.modelData.channel
                                     numericValuesOnly:      true
-                                    validator:              IntValidator { bottom: 0; top: 32 }
+                                    validator:              IntValidator {
+                                        bottom: functionRow.modelData.kind === "rc" ? 5 : 0
+                                        top:    functionRow.modelData.kind === "rc" ? 18 : 32
+                                    }
                                     onTextEdited:           functionRow.fn.channel = parseInt(text) || 0
                                 }
 
                                 QGCComboBox {
-                                    Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 12
-                                    model:                  [ qsTr("PWM"), qsTr("GPIO") ]
-                                    currentIndex:           functionRow.modelData.kind === "gpio" ? 1 : 0
+                                    Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 14
+                                    model:                  [ qsTr("PWM"), qsTr("GPIO"), qsTr("RC channel") ]
+                                    currentIndex:           functionRow.modelData.kind === "gpio" ? 1 : (functionRow.modelData.kind === "rc" ? 2 : 0)
                                     onActivated: (kindIndex) => {
-                                        functionRow.fn.kind = kindIndex === 1 ? "gpio" : "pwm"
+                                        functionRow.fn.kind = kindIndex === 1 ? "gpio" : (kindIndex === 2 ? "rc" : "pwm")
                                         functionRow.fn.value = kindIndex === 1 ? 1 : 2000
                                         functionRow.fn.offValue = kindIndex === 1 ? 0 : 1000
+                                        // Channels 1-4 are the sticks'
+                                        if (kindIndex === 2) {
+                                            functionRow.fn.channel = Math.min(18, Math.max(5, functionRow.fn.channel || 0))
+                                        }
                                         root._refresh()
                                     }
                                 }
@@ -879,6 +886,16 @@ Rectangle {
                                     }
                                 }
                             }
+                        }
+
+                        // An RC channel is not an output: say what the vehicle does with it
+                        QGCLabel {
+                            Layout.fillWidth:   true
+                            visible:            (buttonGroup.modelData.functions || []).some(function(fn) { return fn.kind === "rc" })
+                            wrapMode:           Text.WordWrap
+                            color:              qgcPal.colorGrey
+                            font.pointSize:     ScreenTools.smallFontPointSize
+                            text:               qsTr("RC channel: a transmitter channel from 5 to 18, sent as if from the TX12 (RC override) and held while NX Rover is connected. The vehicle does what its RCx_OPTION for that channel says. Not sent while the local HotRC remote has the vehicle; RC_OVERRIDE_TIME must not be 0.")
                         }
 
                         RowLayout {
