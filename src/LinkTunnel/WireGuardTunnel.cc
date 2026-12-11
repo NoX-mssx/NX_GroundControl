@@ -140,6 +140,7 @@ WireGuardTunnel::WireGuardTunnel(QObject *parent)
     : QObject(parent)
     , _scope(RoomScope::current())
 {
+    _instances().append(this);
     // Each room has its own tunnels: the list changes with the room the settings show
     RoomScope::notifyChanges(this, [this]() {
         const QString scope = RoomScope::current();
@@ -150,10 +151,45 @@ WireGuardTunnel::WireGuardTunnel(QObject *parent)
     });
 }
 
+WireGuardTunnel::~WireGuardTunnel()
+{
+    (void) _instances().removeAll(this);
+}
+
+QList<WireGuardTunnel *> &WireGuardTunnel::_instances()
+{
+    static QList<WireGuardTunnel *> instances;
+    return instances;
+}
+
+void WireGuardTunnel::_notifyProfilesChanged()
+{
+    for (WireGuardTunnel *const instance : std::as_const(_instances())) {
+        emit instance->profilesChanged();
+    }
+}
+
 namespace {
 
 constexpr const char *kProfileNameKey = "name";
 constexpr const char *kProfileTunnelKey = "tunnel";
+/// Vehicle (room board id) a profile was taken from the room for
+constexpr const char *kSharedForKey = "sharedFor";
+/// Name the profile has among the admins of the room, when it got another one here
+constexpr const char *kSharedNameKey = "sharedName";
+/// Changed since it was registered with Windows: registered again on the next connection
+constexpr const char *kRegisterPendingKey = "registerPending";
+
+/// The tunnel settings the admins of a room share
+const QStringList &sharedSettingKeys()
+{
+    static const QStringList keys = {
+        QStringLiteral("privateKey"), QStringLiteral("address"), QStringLiteral("dns"), QStringLiteral("mtu"),
+        QStringLiteral("peerPublicKey"), QStringLiteral("presharedKey"), QStringLiteral("endpoint"),
+        QStringLiteral("allowedIps"), QStringLiteral("keepalive"),
+    };
+    return keys;
+}
 
 const QStringList &profileSecretKeys()
 {
@@ -307,6 +343,164 @@ QString WireGuardTunnel::tunnelForProfile(const QString &profileName, const QStr
     return (index < 0) ? QString() : _profiles().at(index).toMap().value(QLatin1String(kProfileTunnelKey)).toString();
 }
 
+QVariantMap WireGuardTunnel::sharedProfile(const QString &name, const QString &room)
+{
+    const int index = _profileIndexForLink(name, room);
+    if (index < 0) {
+        return QVariantMap();
+    }
+    const QVariantMap profile = _profiles().at(index).toMap();
+    if (settingValue(profile, "privateKey").isEmpty()) {
+        // Saved on another computer: its key cannot be read here, and an empty one must not reach the others
+        return QVariantMap();
+    }
+    QVariantMap settings;
+    for (const QString &key : sharedSettingKeys()) {
+        const QString value = profile.value(key).toString().trimmed();
+        if (!value.isEmpty()) {
+            settings.insert(key, value);
+        }
+    }
+    // The name the others know it by, so a tunnel renamed here only for a clash is not renamed for everyone
+    const QString sharedName = profile.value(QLatin1String(kSharedNameKey)).toString();
+    return QVariantMap{
+        {QStringLiteral("name"),
+         sharedName.isEmpty() ? profile.value(QLatin1String(kProfileNameKey)).toString() : sharedName},
+        {QStringLiteral("settings"), settings},
+    };
+}
+
+QString WireGuardTunnel::adoptSharedProfile(const QString &room, const QString &boardId, const QString &currentName,
+                                            const QVariantMap &shared)
+{
+    const QString name = shared.value(QStringLiteral("name")).toString().trimmed();
+    const QVariantMap settings = shared.value(QStringLiteral("settings")).toMap();
+    if (name.isEmpty() || boardId.isEmpty() || settingValue(settings, "privateKey").isEmpty()) {
+        return QString();
+    }
+
+    QVariantList &profiles = _profiles();
+    // The vehicle's own profile: the one its link uses, or the one taken for it before
+    int index = -1;
+    for (int i = 0; (i < profiles.count()) && (index < 0); i++) {
+        const QVariantMap profile = profiles.at(i).toMap();
+        if ((profile.value(QLatin1String(RoomScope::kRoomKey)).toString() == room) &&
+            ((profile.value(QLatin1String(kProfileNameKey)).toString() == currentName) ||
+             (profile.value(QLatin1String(kSharedForKey)).toString() == boardId))) {
+            index = i;
+        }
+    }
+    // This computer's own tunnel keeps its name. One taken from the room follows the shared name unless another
+    // tunnel here has it.
+    const QVariantMap existing = (index >= 0) ? profiles.at(index).toMap() : QVariantMap();
+    const QString existingName = existing.value(QLatin1String(kProfileNameKey)).toString();
+    QString localName = name;
+    if ((index >= 0) && existing.value(QLatin1String(kSharedForKey)).toString().isEmpty()) {
+        localName = existingName;
+    } else {
+        for (int suffix = 2; (localName != existingName) && (_profileIndex(localName, room) >= 0); suffix++) {
+            localName = QStringLiteral("%1 (%2)").arg(name).arg(suffix);
+        }
+    }
+
+    QVariantMap stored = existing;
+    const QVariantMap before = stored;
+    for (const QString &key : sharedSettingKeys()) {
+        const QString value = settings.value(key).toString().trimmed();
+        if (value.isEmpty()) {
+            (void) stored.remove(key);
+        } else {
+            stored.insert(key, value);
+        }
+    }
+    stored[QLatin1String(kProfileNameKey)] = localName;
+    stored[QLatin1String(RoomScope::kRoomKey)] = room;
+    if (localName != name) {
+        stored[QLatin1String(kSharedNameKey)] = name;
+    } else {
+        (void) stored.remove(QLatin1String(kSharedNameKey));
+    }
+    if (index < 0) {
+        stored[QLatin1String(kSharedForKey)] = boardId;
+        QString tunnel = tunnelNameForLink(localName);
+        for (int suffix = 2; _tunnelUsedElsewhere(tunnel, -1); suffix++) {
+            tunnel = tunnelNameForLink(QStringLiteral("%1 %2").arg(localName).arg(suffix));
+        }
+        stored[QLatin1String(kProfileTunnelKey)] = tunnel;
+    }
+    if (stored == before) {
+        return localName;
+    }
+
+    stored[QLatin1String(kRegisterPendingKey)] = true;
+    if (index >= 0) {
+        profiles[index] = stored;
+    } else {
+        profiles.append(stored);
+    }
+    (void) _saveProfiles();
+    qCInfo(WireGuardTunnelLog) << "Tunnel" << localName << "taken from the room for vehicle" << boardId;
+    _notifyProfilesChanged();
+    return localName;
+}
+
+bool WireGuardTunnel::isSharedFor(const QString &name, const QString &room, const QString &boardId)
+{
+    const int index = _profileIndex(name, room);
+    return (index >= 0) && !boardId.isEmpty() &&
+           (_profiles().at(index).toMap().value(QLatin1String(kSharedForKey)).toString() == boardId);
+}
+
+void WireGuardTunnel::removeSharedProfiles(const QString &room, const QString &boardId)
+{
+    QVariantList &profiles = _profiles();
+    bool removed = false;
+    for (int i = profiles.count() - 1; i >= 0; i--) {
+        const QVariantMap profile = profiles.at(i).toMap();
+        if ((profile.value(QLatin1String(RoomScope::kRoomKey)).toString() == room) && !boardId.isEmpty() &&
+            (profile.value(QLatin1String(kSharedForKey)).toString() == boardId)) {
+            profiles.removeAt(i);
+            removed = true;
+        }
+    }
+    if (removed) {
+        (void) _saveProfiles();
+        _notifyProfilesChanged();
+    }
+}
+
+QString WireGuardTunnel::ensureRegistered(const QString &profileName, const QString &room, bool mayAsk)
+{
+    const int index = _profileIndexForLink(profileName, room);
+    if (index < 0) {
+        return QString();
+    }
+    const QVariantMap profile = _profiles().at(index).toMap();
+    const QString tunnel = profile.value(QLatin1String(kProfileTunnelKey)).toString();
+    const bool pending = profile.value(QLatin1String(kRegisterPendingKey)).toBool();
+    const bool registered = (state(tunnel) != State::NotInstalled);
+    if ((registered && !pending) || settingValue(profile, "privateKey").isEmpty()) {
+        // Starting it reports a tunnel that cannot be registered here
+        return QString();
+    }
+    if (!mayAsk) {
+        // Reconnecting on its own does not ask for administrator rights: a registered tunnel runs as it is
+        return registered ? QString()
+                          : tr("The WireGuard tunnel \"%1\" is not registered with Windows yet. Connect the link once "
+                               "to register it.").arg(profileName);
+    }
+
+    const QString installError = installFromSettings(tunnel, profile);
+    if (!installError.isEmpty()) {
+        return installError;
+    }
+    QVariantMap stored = profile;
+    (void) stored.remove(QLatin1String(kRegisterPendingKey));
+    _profiles()[index] = stored;
+    (void) _saveProfiles();
+    return QString();
+}
+
 QString WireGuardTunnel::copyProfileToRoom(const QString &name, const QString &fromRoom, const QString &toRoom)
 {
     if ((fromRoom == toRoom) || (_profileIndex(name, toRoom) >= 0)) {
@@ -345,6 +539,18 @@ QString WireGuardTunnel::saveProfile(const QString &originalName, const QVariant
     QVariantMap stored = profile;
     stored[QLatin1String(kProfileNameKey)] = name;
     stored[QLatin1String(RoomScope::kRoomKey)] = scope;
+    // A tunnel taken from the room stays the vehicle's after an edit here; it is registered below. Renamed here,
+    // it goes to the other admins under the new name.
+    if (originalIndex >= 0) {
+        const QVariantMap original = _profiles().at(originalIndex).toMap();
+        if (original.contains(QLatin1String(kSharedForKey))) {
+            stored[QLatin1String(kSharedForKey)] = original.value(QLatin1String(kSharedForKey));
+        }
+        if ((name == originalName) && original.contains(QLatin1String(kSharedNameKey))) {
+            stored[QLatin1String(kSharedNameKey)] = original.value(QLatin1String(kSharedNameKey));
+        }
+    }
+    (void) stored.remove(QLatin1String(kRegisterPendingKey));
     // A profile keeps its Windows tunnel name through renames, so the registered tunnel is replaced, not duplicated.
     QString tunnel = (originalIndex >= 0) ? _profiles().at(originalIndex).toMap().value(QLatin1String(kProfileTunnelKey)).toString() : QString();
     // A copy in another room keeps the registered tunnel as it is: this one gets its own

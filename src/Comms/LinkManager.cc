@@ -190,9 +190,14 @@ bool LinkManager::createConnectedLink(SharedLinkConfigurationPtr &config)
 
     if (!config->wireGuardProfile().isEmpty()) {
         const QString tunnel = WireGuardTunnel::tunnelForProfile(config->wireGuardProfile(), config->room());
-        const QString tunnelError = tunnel.isEmpty()
+        // A tunnel taken from the room (or changed there) is registered with Windows on its first connection;
+        // reconnecting on its own never asks for administrator rights
+        QString tunnelError = tunnel.isEmpty()
             ? tr("The WireGuard tunnel \"%1\" selected for this link no longer exists.").arg(config->wireGuardProfile())
-            : WireGuardTunnel::start(tunnel);
+            : WireGuardTunnel::ensureRegistered(config->wireGuardProfile(), config->room(), !_reconnecting);
+        if (tunnelError.isEmpty()) {
+            tunnelError = WireGuardTunnel::start(tunnel);
+        }
         if (!tunnelError.isEmpty()) {
             if (_reconnecting) {
                 qCWarning(LinkManagerLog) << config->name() << tunnelError << "- will try again";

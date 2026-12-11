@@ -324,6 +324,9 @@ private:
     LinkConfiguration *_createAdminCopy(const QString &boardId, const QString &name, const QVariantMap &bundle) const;
     /// Puts a newer version of the vehicle into its link; returns the link, a new one when its type changed
     LinkConfiguration *_applyBundle(LinkConfiguration *config, const QString &name, const QVariantMap &bundle) const;
+    /// Admin: takes the tunnels another admin shared with the vehicle (bundle "tunnels") into this computer's
+    /// profiles and points the link at them. @return whether the link changed
+    bool _adoptTunnels(LinkConfiguration *config, const QVariantMap &bundle) const;
     /// The link a connection to the room vehicle goes through the hub with, nullptr when none
     LinkConfiguration *_hubLink(const QString &boardId) const;
     /// Upload body of a room link and the hash _published compares; empty body with @p error when it cannot go
@@ -385,6 +388,8 @@ private:
     /// When room links missing from the room's vehicle list were last sent again (ms since epoch): at most once a
     /// minute, so a link the server keeps refusing does not repeat its error every refresh
     qint64 _lastRepublishMs = 0;
+    /// Room servers (keys) that keep the tunnels the admins share from the operators: only those get them
+    QStringList _tunnelSharingServers;
 
     QString _activeBoard;
     QString _connectingBoard;

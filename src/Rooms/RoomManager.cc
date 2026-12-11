@@ -1127,11 +1127,19 @@ void RoomManager::_refreshCurrentRoom()
     const QString roomKey = _currentRoom;
     const QString serverKey = _serverKeyOf(roomKey);
     const QString roomPath = QStringLiteral("/v1/rooms/") + _roomIdOf(roomKey);
-    _request(serverKey, QStringLiteral("GET"), roomPath + QStringLiteral("/boards"), QJsonObject(), [this, roomKey](int status, const QJsonObject &reply) {
+    _request(serverKey, QStringLiteral("GET"), roomPath + QStringLiteral("/boards"), QJsonObject(), [this, roomKey, serverKey](int status, const QJsonObject &reply) {
         if (roomKey != _currentRoom) {
             return;
         }
         if (status == 200) {
+            // A server that keeps the shared tunnels from the operators says so; an older one gets none
+            const QJsonArray features = reply.value(QLatin1String("features")).toArray();
+            const bool sharing = features.contains(QJsonValue(QStringLiteral("admin_tunnels")));
+            if (sharing && !_tunnelSharingServers.contains(serverKey)) {
+                _tunnelSharingServers.append(serverKey);
+            } else if (!sharing) {
+                (void) _tunnelSharingServers.removeAll(serverKey);
+            }
             _setBoards(reply.value(QLatin1String("boards")).toArray(), reply.value(QLatin1String("deleted")).toArray());
         } else if ((status == 403) || (status == 404)) {
             _setBoards(QJsonArray());
@@ -1231,10 +1239,25 @@ void RoomManager::_setBoards(const QJsonArray &boards, const QJsonArray &deleted
                 missing = true;
             }
         }
+        // Vehicles on the server without the tunnels this computer can share (saved before the server kept them):
+        // sent again, so the other admins get the tunnels without a save here
+        bool unshared = false;
+        if (_tunnelSharingServers.contains(_serverKeyOf(_currentRoom))) {
+            for (const SharedLinkConfigurationPtr &config : LinkManager::instance()->linkConfigurationList()) {
+                if (config && !config->isDynamic() && (config->room() == _currentRoom) &&
+                    onServer.contains(config->roomBoardId()) &&
+                    !bundles.value(config->roomBoardId()).contains(QStringLiteral("tunnels")) &&
+                    !WireGuardTunnel::sharedProfile(config->wireGuardProfile(), config->room()).isEmpty()) {
+                    (void) _published.remove(config->roomBoardId());
+                    unshared = true;
+                }
+            }
+        }
         const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-        if (missing && ((nowMs - _lastRepublishMs) >= 60000)) {
+        if ((missing || unshared) && ((nowMs - _lastRepublishMs) >= 60000)) {
             _lastRepublishMs = nowMs;
-            qCInfo(RoomManagerLog) << "Room links missing from the room's vehicles: sending them again";
+            qCInfo(RoomManagerLog) << "Room links missing from the room's vehicles, or without their tunnels:"
+                                   << "sending them again";
             QTimer::singleShot(0, this, &RoomManager::publishRoomLinks);
         }
     }
@@ -1982,6 +2005,26 @@ QJsonObject RoomManager::_packBundle(LinkConfiguration *config, QString *error) 
     } else if (fromHub && !copy.value(QStringLiteral("admin")).toMap().isEmpty()) {
         bundle[QStringLiteral("admin")] = QJsonObject::fromVariantMap(copy.value(QStringLiteral("admin")).toMap());
     }
+
+    // The tunnels themselves, keys included, for the other admins of the room: they get the same tunnels. Only to
+    // a room server that keeps them from the operators, and only tunnels whose key this computer can read.
+    if (_tunnelSharingServers.contains(_serverKeyOf(config->room()))) {
+        QJsonObject tunnels;
+        const QVariantMap driving = fromHub ? QVariantMap()
+                                            : WireGuardTunnel::sharedProfile(config->wireGuardProfile(), config->room());
+        if (!driving.isEmpty()) {
+            tunnels[QStringLiteral("wireguard")] = QJsonObject::fromVariantMap(driving);
+        }
+        const QVariantMap admin = config->adminWireGuardProfile().isEmpty()
+                                      ? QVariantMap()
+                                      : WireGuardTunnel::sharedProfile(config->adminWireGuardProfile(), config->room());
+        if (!admin.isEmpty()) {
+            tunnels[QStringLiteral("admin")] = QJsonObject::fromVariantMap(admin);
+        }
+        if (!tunnels.isEmpty()) {
+            bundle[QStringLiteral("tunnels")] = tunnels;
+        }
+    }
     return bundle;
 }
 
@@ -2219,6 +2262,39 @@ LinkConfiguration *RoomManager::_applyBundle(LinkConfiguration *config, const QS
     return config;
 }
 
+bool RoomManager::_adoptTunnels(LinkConfiguration *config, const QVariantMap &bundle) const
+{
+    const QVariantMap tunnels = bundle.value(QStringLiteral("tunnels")).toMap();
+    // Connected through the hub right now: taken at a later refresh, once the link closed
+    if (!config || tunnels.isEmpty() || (config->viaHub() && config->link())) {
+        return false;
+    }
+    const QString boardId = config->roomBoardId();
+    bool changed = false;
+    const QVariantMap driving = tunnels.value(QStringLiteral("wireguard")).toMap();
+    if (!driving.isEmpty()) {
+        const QString name = WireGuardTunnel::adoptSharedProfile(config->room(), boardId, config->wireGuardProfile(), driving);
+        if (!name.isEmpty() && (name != config->wireGuardProfile())) {
+            config->setProperty("wireGuardProfile", name);
+            changed = true;
+        }
+    }
+    const QVariantMap admin = tunnels.value(QStringLiteral("admin")).toMap();
+    if (!admin.isEmpty()) {
+        const QString name =
+            WireGuardTunnel::adoptSharedProfile(config->room(), boardId, config->adminWireGuardProfile(), admin);
+        if (!name.isEmpty() && (name != config->adminWireGuardProfile())) {
+            config->setProperty("adminWireGuardProfile", name);
+            changed = true;
+        }
+    }
+    if (changed) {
+        qCInfo(RoomManagerLog) << "Room vehicle" << config->name() << "uses the tunnels shared by the admins:"
+                               << config->wireGuardProfile() << config->adminWireGuardProfile();
+    }
+    return changed;
+}
+
 void RoomManager::_syncAdminCopies(const QJsonArray &boards, const QJsonArray &deleted)
 {
     LinkManager *const linkManager = LinkManager::instance();
@@ -2243,6 +2319,7 @@ void RoomManager::_syncAdminCopies(const QJsonArray &boards, const QJsonArray &d
         }
         (void) _published.remove(id);
         copiesChanged |= (_copies.remove(id) > 0);
+        WireGuardTunnel::removeSharedProfiles(_currentRoom, id);
     }
 
     QStringList taken;
@@ -2276,6 +2353,15 @@ void RoomManager::_syncAdminCopies(const QJsonArray &boards, const QJsonArray &d
             updated.append(name);
             taken.append(id);
         }
+        // The tunnels the admins share: with each new version, and once for a copy still connected through the
+        // hub (made before they were shared). Not otherwise, so an edit here waiting to be sent is not undone.
+        LinkConfiguration *const current = _adminCopy(id);
+        const QVariantMap shared = bundle.value(QStringLiteral("tunnels")).toMap();
+        if (current && (taken.contains(id) || current->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix)) ||
+                        (current->wireGuardProfile().isEmpty() && shared.contains(QStringLiteral("wireguard"))) ||
+                        (current->adminWireGuardProfile().isEmpty() && shared.contains(QStringLiteral("admin"))))) {
+            linksChanged |= _adoptTunnels(current, bundle);
+        }
         copy[QStringLiteral("version")] = qMax(version, before.value(QStringLiteral("version")).toInt());
         copy[QStringLiteral("wireguard")] = bundle.value(QStringLiteral("wireguard")).toMap();
         copy[QStringLiteral("admin")] = bundle.value(QStringLiteral("admin")).toMap();
@@ -2284,7 +2370,7 @@ void RoomManager::_syncAdminCopies(const QJsonArray &boards, const QJsonArray &d
             copiesChanged = true;
         }
     }
-    linksChanged = !added.isEmpty() || !updated.isEmpty();
+    linksChanged |= !added.isEmpty() || !updated.isEmpty();
 
     if (linksChanged) {
         linkManager->saveLinkConfigurationList();
@@ -2315,13 +2401,17 @@ void RoomManager::_removeAdminCopies()
     }
     QList<LinkConfiguration *> copies;
     for (const SharedLinkConfigurationPtr &config : linkManager->linkConfigurationList()) {
+        // A copy made from the hub: connected through it, or through the tunnels the admins shared
         if (config && !config->fromRoom() && !config->isDynamic() && (config->room() == _currentRoom) &&
-            config->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix))) {
+            (config->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix)) ||
+             WireGuardTunnel::isSharedFor(config->wireGuardProfile(), config->room(), config->roomBoardId()))) {
             copies.append(config.get());
         }
     }
     for (LinkConfiguration *const config : std::as_const(copies)) {
         const QString id = config->roomBoardId();
+        // The shared tunnels, with their keys, are the room's admins' only
+        WireGuardTunnel::removeSharedProfiles(_currentRoom, id);
         qCInfo(RoomManagerLog) << "Copy of room vehicle" << config->name() << "removed: no admin rights in the room";
         if (id == _activeBoard) {
             _endLease(false);

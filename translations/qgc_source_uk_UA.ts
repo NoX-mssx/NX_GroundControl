@@ -24524,6 +24524,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>The WireGuard tunnel did not come up (state %1, code %2).</source>
       <translation>Тунель WireGuard не піднявся (стан %1, код %2).</translation>
     </message>
+    <message>
+      <location filename="../src/LinkTunnel/WireGuardTunnel.cc" line="1" />
+      <source>The WireGuard tunnel &quot;%1&quot; is not registered with Windows yet. Connect the link once to register it.</source>
+      <translation>Тунель WireGuard «%1» ще не зареєстровано у Windows. Підключіть лінк вручну один раз, щоб зареєструвати його.</translation>
+    </message>
   </context>
   <context>
     <name>main</name>

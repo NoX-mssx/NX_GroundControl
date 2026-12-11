@@ -26,6 +26,7 @@ class WireGuardTunnel : public QObject
 
 public:
     explicit WireGuardTunnel(QObject *parent = nullptr);
+    ~WireGuardTunnel() override;
 
     enum class State {
         NotInstalled,
@@ -67,6 +68,31 @@ public:
     static QString tunnelForProfile(const QString &profileName, const QString &room);
     /// The stored profile a link in room uses, with its keys, for packing it into a room vehicle; empty when unknown
     static QVariantMap profileSettings(const QString &name, const QString &room);
+
+    // Tunnels shared among the admins of a room (see RoomManager): the room server carries a vehicle's tunnels,
+    // keys included, to the other admins' computers, which keep them as profiles of the room like their own.
+    // Such a profile remembers the vehicle it came for and is registered with Windows on its first connection.
+
+    /// A profile as shared with the other admins of its room: { name, settings }. Empty when there is no such
+    /// profile or its private key cannot be read here (saved on another computer).
+    static QVariantMap sharedProfile(const QString &name, const QString &room);
+
+    /// Takes a tunnel another admin of room shared for the vehicle boardId into the room's profiles: the
+    /// profile @p currentName the vehicle's link uses now, or the one taken before for that vehicle, is updated;
+    /// otherwise one is added. @return the name of the profile, empty if the shared tunnel is not usable
+    static QString adoptSharedProfile(const QString &room, const QString &boardId, const QString &currentName,
+                                      const QVariantMap &shared);
+
+    /// @return whether the profile was taken from the room for the vehicle boardId
+    static bool isSharedFor(const QString &name, const QString &room, const QString &boardId);
+
+    /// Deletes the profiles taken from the room for a vehicle whose copy went. Their Windows tunnels stay registered.
+    static void removeSharedProfiles(const QString &room, const QString &boardId);
+
+    /// Registers the profile's tunnel with Windows when it is not, or when it was taken from the room or changed
+    /// there since (prompts for elevation). With @p mayAsk false, only says that it is not registered yet.
+    /// @return an empty string or a message for the user
+    static QString ensureRegistered(const QString &profileName, const QString &room, bool mayAsk);
 
     /// Tunnel name derived from a link name: WireGuard only allows a limited character set and length.
     Q_INVOKABLE static QString tunnelNameForLink(const QString &linkName);
@@ -123,6 +149,9 @@ private:
     /// Another profile than the one at exceptIndex is registered as this Windows tunnel
     static bool _tunnelUsedElsewhere(const QString &tunnel, int exceptIndex);
     static bool _saveProfiles();
+    /// Tells every instance (the QML singleton) that profiles changed outside of it
+    static void _notifyProfilesChanged();
+    static QList<WireGuardTunnel *> &_instances();
 
     QString _scope;     ///< Room scope the list was last given for
 };
