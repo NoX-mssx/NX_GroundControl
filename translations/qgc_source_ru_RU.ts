@@ -8204,11 +8204,6 @@ VTOL</translation>
       <source>Connected</source>
       <translation>Подключено</translation>
     </message>
-    <message>
-      <location filename="../src/Toolbar/FlyViewToolBar.qml" line="1" />
-      <source>No folder</source>
-      <translation>Без папки</translation>
-    </message>
   </context>
   <context>
     <name>FlyViewTopRightPanel</name>

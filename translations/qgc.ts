@@ -8178,11 +8178,6 @@ VTOL</source>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-      <location filename="../src/Toolbar/FlyViewToolBar.qml" line="1" />
-      <source>No folder</source>
-      <translation type="unfinished" />
-    </message>
   </context>
 <context>
     <name>FlyViewTopRightPanel</name>
