@@ -4,6 +4,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         CameraControl.h
         CameraTalk.cc
         CameraTalk.h
+        HttpAuth.cc
+        HttpAuth.h
         MotorTelemetryMonitor.cc
         MotorTelemetryMonitor.h
         RtspTalkClient.cc

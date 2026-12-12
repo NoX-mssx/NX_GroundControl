@@ -112,13 +112,16 @@ private:
                    bool retried = false);
     QNetworkReply *_trgnSend(const TrgnApi &api, const QString &path, const QJsonObject &body, const QByteArray &token);
 
-    /// HTTP GET with digest authentication
-    void _get(const Camera &camera, const QUrl &url, const Reply &reply);
+    /// HTTP GET with the camera's login (HttpAuth): the first 401 is answered with @p authorization, once
+    void _get(const Camera &camera, const QUrl &url, const Reply &reply, const QByteArray &authorization = QByteArray());
     /// Remembers why the last request to @p host failed (empty: it did not), for the message of a failed command
     void _noteRequest(const QString &host, const QNetworkReply *reply);
 
-    /// HTTP PUT with digest authentication
-    void _put(const Camera &camera, const QUrl &url, const QByteArray &body, const QString &contentType, const Reply &reply);
+    /// HTTP PUT with the camera's login, as _get
+    void _put(const Camera &camera, const QUrl &url, const QByteArray &body, const QString &contentType, const Reply &reply,
+              const QByteArray &authorization = QByteArray());
+    /// The Authorization header answering the 401 challenge of @p reply with the camera's login; empty for any other reply
+    static QByteArray _loginFor(const Camera &camera, const QNetworkReply *reply, const QByteArray &method);
     /// SOAP request; with @p authenticate a WS-Security header for the camera's clock is added
     void _soap(const Camera &camera, const QUrl &url, const QString &body, bool authenticate, qint64 clockOffsetSecs,
                const Reply &reply);

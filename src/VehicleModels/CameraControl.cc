@@ -1,4 +1,5 @@
 #include "CameraControl.h"
+#include "HttpAuth.h"
 #include "QGCLoggingCategory.h"
 #include "VehicleModelManager.h"
 
@@ -11,7 +12,6 @@
 #include <QtCore/QStringList>
 #include <QtCore/QTimeZone>
 #include <QtCore/QXmlStreamReader>
-#include <QtNetwork/QAuthenticator>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkCookie>
 #include <QtNetwork/QNetworkReply>
@@ -27,7 +27,6 @@ QGC_LOGGING_CATEGORY(NxCameraControlLog, "VehicleModels.CameraControl")
 namespace {
 
 constexpr int kTimeoutMs = 8000;
-constexpr const char *kAuthAttemptedProperty = "nxAuthAttempted";
 
 // Uniview LAPI. A single-sensor camera is channel 0. Exposure.DayNight.Mode: 0 automatic, 1 colour (day),
 // 2 black and white (night). LampCtrl: Type 2 is the infrared lamp (1 is white light), Mode 1 is manual
@@ -213,16 +212,6 @@ CameraControl::CameraControl(QObject *parent)
     : QObject(parent)
     , _network(new QNetworkAccessManager(this))
 {
-    // Digest (Dahua CGI) credentials are supplied once per request; a second challenge means they are wrong.
-    (void) connect(_network, &QNetworkAccessManager::authenticationRequired, this,
-                   [](QNetworkReply *reply, QAuthenticator *authenticator) {
-        if (reply->property(kAuthAttemptedProperty).toBool()) {
-            return;
-        }
-        reply->setProperty(kAuthAttemptedProperty, true);
-        authenticator->setUser(reply->property("nxUser").toString());
-        authenticator->setPassword(reply->property("nxPassword").toString());
-    });
 }
 
 QByteArray CameraControl::passwordDigest(const QByteArray &nonce, const QByteArray &created, const QByteArray &password)
@@ -491,8 +480,6 @@ QNetworkReply *CameraControl::_trgnSend(const TrgnApi &api, const QString &path,
     }
 
     QNetworkReply *const reply = _network->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    // The API answers 401 itself; the HTTP login of the other camera types is not for it
-    reply->setProperty(kAuthAttemptedProperty, true);
 #if QT_CONFIG(ssl)
     // The board's certificate is self-signed: for its own API address the certificate errors are ignored
     (void) connect(reply, &QNetworkReply::sslErrors, reply,
@@ -731,34 +718,74 @@ void CameraControl::_onvifSetIrCutFilter(const Camera &camera, qint64 clockOffse
     });
 }
 
-void CameraControl::_get(const Camera &camera, const QUrl &url, const Reply &reply)
+QByteArray CameraControl::_loginFor(const Camera &camera, const QNetworkReply *reply, const QByteArray &method)
+{
+    if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 401) {
+        return QByteArray();
+    }
+    QList<QByteArray> values;
+    for (const QNetworkReply::RawHeaderPair &header : reply->rawHeaderPairs()) {
+        if (header.first.compare("WWW-Authenticate", Qt::CaseInsensitive) == 0) {
+            values.append(header.second);
+        }
+    }
+    // The request target as it was sent: path and query, brackets and all
+    QByteArray uri = reply->url().toEncoded(QUrl::RemoveScheme | QUrl::RemoveAuthority | QUrl::RemoveFragment);
+    if (uri.isEmpty()) {
+        uri = "/";
+    }
+    QByteArray cnonce;
+    for (int i = 0; i < 4; ++i) {
+        cnonce += QByteArray::number(QRandomGenerator::system()->generate(), 16).rightJustified(8, '0');
+    }
+    return HttpAuth::authorization(HttpAuth::challenges(values), camera.user, camera.password, method, uri, cnonce);
+}
+
+void CameraControl::_get(const Camera &camera, const QUrl &url, const Reply &reply, const QByteArray &authorization)
 {
     QNetworkRequest request(url);
     request.setTransferTimeout(kTimeoutMs);
+    if (!authorization.isEmpty()) {
+        request.setRawHeader("Authorization", authorization);
+    }
 
     QNetworkReply *const networkReply = _network->get(request);
-    networkReply->setProperty("nxUser", camera.user);
-    networkReply->setProperty("nxPassword", camera.password);
-    (void) connect(networkReply, &QNetworkReply::finished, this, [this, host = camera.host, networkReply, reply]() {
+    (void) connect(networkReply, &QNetworkReply::finished, this, [this, camera, networkReply, reply, authorization]() {
+        // The camera's challenge is answered once; a refusal of that answer is a wrong login
+        const QByteArray login = authorization.isEmpty() ? _loginFor(camera, networkReply, "GET") : QByteArray();
+        if (!login.isEmpty()) {
+            _get(camera, networkReply->url(), reply, login);
+            networkReply->deleteLater();
+            return;
+        }
         const QByteArray body = networkReply->readAll();
-        _noteRequest(host, networkReply);
+        _noteRequest(camera.host, networkReply);
         reply(networkReply->error() == QNetworkReply::NoError, body);
         networkReply->deleteLater();
     });
 }
 
-void CameraControl::_put(const Camera &camera, const QUrl &url, const QByteArray &body, const QString &contentType, const Reply &reply)
+void CameraControl::_put(const Camera &camera, const QUrl &url, const QByteArray &body, const QString &contentType, const Reply &reply,
+                         const QByteArray &authorization)
 {
     QNetworkRequest request(url);
     request.setTransferTimeout(kTimeoutMs);
     request.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
+    if (!authorization.isEmpty()) {
+        request.setRawHeader("Authorization", authorization);
+    }
 
     QNetworkReply *const networkReply = _network->put(request, body);
-    networkReply->setProperty("nxUser", camera.user);
-    networkReply->setProperty("nxPassword", camera.password);
-    (void) connect(networkReply, &QNetworkReply::finished, this, [this, host = camera.host, networkReply, reply]() {
+    (void) connect(networkReply, &QNetworkReply::finished, this,
+                   [this, camera, body, contentType, networkReply, reply, authorization]() {
+        const QByteArray login = authorization.isEmpty() ? _loginFor(camera, networkReply, "PUT") : QByteArray();
+        if (!login.isEmpty()) {
+            _put(camera, networkReply->url(), body, contentType, reply, login);
+            networkReply->deleteLater();
+            return;
+        }
         const QByteArray responseBody = networkReply->readAll();
-        _noteRequest(host, networkReply);
+        _noteRequest(camera.host, networkReply);
         reply(networkReply->error() == QNetworkReply::NoError, responseBody);
         networkReply->deleteLater();
     });
