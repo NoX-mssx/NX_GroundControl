@@ -24032,6 +24032,26 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>camera %1</source>
       <translation>камера %1</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>No folder</source>
+      <translation>Без папки</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Not used by a link</source>
+      <translation>Не прив’язані до лінка</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Search: model, link</source>
+      <translation>Пошук: модель, лінк</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Nothing found.</source>
+      <translation>Нічого не знайдено.</translation>
+    </message>
   </context>
   <context>
     <name>VehicleRotationCal</name>

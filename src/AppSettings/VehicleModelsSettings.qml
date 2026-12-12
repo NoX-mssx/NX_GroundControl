@@ -275,6 +275,69 @@ Rectangle {
     // Each room has its own models: in another room the editor starts empty
     on_ScopeChanged: _selectModel("")
 
+    property string _search: ""
+
+    readonly property var _linkManager: QGroundControl.linkManager
+
+    function _matches(entry) {
+        return _search === "" || [ entry.name ].concat(entry.links).some(text => String(text).toLowerCase().indexOf(_search) >= 0)
+    }
+
+    /// The models grouped as the links are on the Links tab: by the folder of the first link that uses them; then
+    /// the models no link uses, in their own order.
+    /// Each group: { key, title, framed, free, entries: [{ name, links: [link names] }] }
+    readonly property var _groups: {
+        LinkFolders.names   // arranged again when the folder order changes
+        const names = VehicleModelManager.modelNames
+        const links = _linkManager.linkConfigurations
+        const used = []
+        const byFolder = {}
+        const entries = {}
+        for (let i = 0; i < links.count; i++) {
+            const config = links.get(i)
+            if (!config || config.dynamic || config.room !== _scope) {
+                continue
+            }
+            used.push(config.folder)
+            const name = config.vehicleModel
+            if (name === "" || names.indexOf(name) < 0) {
+                continue
+            }
+            if (entries[name]) {
+                entries[name].links.push(config.name)
+            } else {
+                entries[name] = { name: name, links: [ config.name ] }
+                byFolder[config.folder] = (byFolder[config.folder] || []).concat([ entries[name] ])
+            }
+        }
+        const folders = LinkFolders.arrange(used)
+        const groups = folders.concat([ "" ]).map(folder => ({
+            key:        folder,
+            title:      folder !== "" ? folder : qsTr("No folder"),
+            framed:     folders.length > 0,
+            free:       false,
+            entries:    byFolder[folder] || []
+        }))
+        groups.push({
+            key:        "",
+            title:      qsTr("Not used by a link"),
+            framed:     true,
+            free:       true,
+            entries:    names.filter(name => !entries[name]).map(name => ({ name: name, links: [] }))
+        })
+        return groups.filter(group => group.entries.length > 0)
+    }
+
+    /// Moves a model no link uses up or down among those models
+    function _moveFreeModel(entries, position, steps) {
+        const target = Math.max(0, Math.min(entries.length - 1, position + steps))
+        if (target === position) {
+            return
+        }
+        const names = VehicleModelManager.modelNames
+        VehicleModelManager.moveModel(names.indexOf(entries[position].name), names.indexOf(entries[target].name))
+    }
+
     // Deleting asks first
     QGCPopupDialogFactory {
         id:                 confirmFactory
@@ -321,7 +384,9 @@ Rectangle {
 
         property string title
         property string subtitle
-        property bool   selected: false
+        property bool   selected:   false
+        /// Models used by links follow the order of their links
+        property bool   draggable:  true
 
         signal clicked()
         signal dropped(int steps)
@@ -337,6 +402,7 @@ Rectangle {
         DragHandler {
             id:                 reorderDrag
             target:             null
+            enabled:            listCard.draggable
             xAxis.enabled:      false
             grabPermissions:    PointerHandler.CanTakeOverFromAnything
 
@@ -391,7 +457,7 @@ Rectangle {
         anchors.top:            parent.top
         anchors.bottom:         parent.bottom
         anchors.margins:        _margins
-        width:                  ScreenTools.defaultFontPixelWidth * 34
+        width:                  ScreenTools.defaultFontPixelWidth * 38
         spacing:                _margins * 0.6
 
         RowLayout {
@@ -410,6 +476,12 @@ Rectangle {
             }
         }
 
+        QGCTextField {
+            Layout.fillWidth:   true
+            placeholderText:    qsTr("Search: model, link")
+            onTextChanged:      root._search = text.trim().toLowerCase()
+        }
+
         QGCFlickable {
             Layout.fillWidth:   true
             Layout.fillHeight:  true
@@ -422,20 +494,117 @@ Rectangle {
                 spacing:    _margins * 0.5
 
                 Repeater {
-                    model: VehicleModelManager.modelNames
+                    model: root._groups
 
-                    ListCard {
-                        required property string modelData
-                        required property int index
+                    // The models of a folder's links, or the ones no link uses
+                    Rectangle {
+                        id:             group
+                        width:          modelListColumn.width
+                        height:         groupColumn.height + _pad * 2
+                        radius:         ScreenTools.defaultFontPixelHeight
+                        color:          modelData.framed ? Qt.rgba(1, 1, 1, 0.025) : "transparent"
+                        border.color:   modelData.framed ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                        visible:        _found > 0
 
-                        readonly property var _stored: VehicleModelManager.model(modelData)
+                        required property var modelData
 
-                        title:      modelData
-                        subtitle:   qsTr("%1 cameras · %2 buttons").arg((_stored.cameras || []).length).arg((_stored.buttons || []).length)
-                        selected:   modelData === root._originalName
-                        onClicked:  root._selectModel(modelData)
-                        onDropped:  (steps) => VehicleModelManager.moveModel(index, Math.max(0, Math.min(VehicleModelManager.modelNames.length - 1, index + steps)))
+                        readonly property real _pad:        modelData.framed ? ScreenTools.defaultFontPixelHeight * 0.3 : 0
+                        readonly property bool _expanded:   root._search !== "" || modelData.free || LinkFolders.collapsed.indexOf(modelData.key) < 0
+                        readonly property int  _found:      modelData.entries.filter(entry => root._matches(entry)).length
+
+                        Column {
+                            id:                 groupColumn
+                            anchors.left:       parent.left
+                            anchors.right:      parent.right
+                            anchors.top:        parent.top
+                            anchors.margins:    group._pad
+                            spacing:            _margins * 0.4
+
+                            // The arrow and the name fold and unfold the folder, as on the Links tab
+                            Item {
+                                width:      parent.width
+                                height:     ScreenTools.defaultFontPixelHeight * 2
+                                visible:    group.modelData.framed
+
+                                RowLayout {
+                                    anchors.fill:       parent
+                                    anchors.leftMargin: ScreenTools.defaultFontPixelWidth * 0.6
+                                    spacing:            ScreenTools.defaultFontPixelWidth * 0.8
+
+                                    QGCColoredImage {
+                                        Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 0.9
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                        sourceSize.height:      Layout.preferredHeight
+                                        source:                 "/res/nx/ChevronDown.svg"
+                                        color:                  qgcPal.colorGrey
+                                        rotation:               group._expanded ? 0 : -90
+                                        visible:                !group.modelData.free
+                                    }
+                                    QGCColoredImage {
+                                        Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                        sourceSize.height:      Layout.preferredHeight
+                                        source:                 "/res/nx/Folder.svg"
+                                        color:                  qgcPal.buttonHighlight
+                                        visible:                group.modelData.key !== "" && !group.modelData.free
+                                    }
+                                    QGCLabel {
+                                        Layout.fillWidth:   true
+                                        text:               group.modelData.title
+                                        font.weight:        Font.ExtraBold
+                                        elide:              Text.ElideRight
+                                    }
+                                    QGCLabel {
+                                        text:           group.modelData.entries.length
+                                        color:          qgcPal.colorGrey
+                                        font.pointSize: ScreenTools.smallFontPointSize
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill:   parent
+                                    enabled:        root._search === "" && !group.modelData.free
+                                    cursorShape:    Qt.PointingHandCursor
+                                    onClicked:      LinkFolders.setCollapsed(group.modelData.key, group._expanded)
+                                }
+                            }
+
+                            Column {
+                                id:         cardColumn
+                                width:      parent.width
+                                visible:    group._expanded
+                                spacing:    _margins * 0.5
+
+                                Repeater {
+                                    model: group.modelData.entries
+
+                                    ListCard {
+                                        required property var modelData
+                                        required property int index
+
+                                        readonly property var _stored: VehicleModelManager.model(modelData.name)
+
+                                        width:      cardColumn.width
+                                        visible:    root._matches(modelData)
+                                        title:      modelData.name
+                                        subtitle:   [ qsTr("%1 cameras · %2 buttons").arg((_stored.cameras || []).length).arg((_stored.buttons || []).length) ]
+                                                        .concat(modelData.links).join(" · ")
+                                        selected:   modelData.name === root._originalName
+                                        draggable:  group.modelData.free && root._search === ""
+                                        onClicked:  root._selectModel(modelData.name)
+                                        onDropped:  (steps) => root._moveFreeModel(group.modelData.entries, index, steps)
+                                    }
+                                }
+                            }
+                        }
                     }
+                }
+
+                QGCLabel {
+                    width:      parent.width
+                    visible:    root._search !== "" && root._groups.every(group => group.entries.every(entry => !root._matches(entry)))
+                    color:      qgcPal.colorGrey
+                    text:       qsTr("Nothing found.")
                 }
 
                 QGCLabel {
