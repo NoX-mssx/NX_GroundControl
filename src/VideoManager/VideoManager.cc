@@ -938,6 +938,8 @@ void VideoManager::_initVideoReceiver(VideoReceiver *receiver, QQuickWindow *win
         }
     });
 
+    (void) connect(receiver, &VideoReceiver::loginRefused, this, &VideoManager::streamLoginRefused);
+
     (void) connect(receiver, &VideoReceiver::streamingChanged, this, [this, receiver](bool active) {
         qCDebug(VideoManagerLog) << "Video" << receiver->name() << "streaming changed, active:" << (active ? "yes" : "no");
         _streamStates[receiver].streaming = active;

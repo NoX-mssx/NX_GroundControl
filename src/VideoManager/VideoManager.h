@@ -118,6 +118,8 @@ signals:
     void recordingChanged(bool recording);
     void recordingStarted(const QString &filename);
     void streamingChanged();
+    /// NX: a camera refused the login of a video stream (VideoReceiver::loginRefused)
+    void streamLoginRefused(const QString &host);
     void uvcVideoSourceIDChanged();
     void videoSizeChanged();
 

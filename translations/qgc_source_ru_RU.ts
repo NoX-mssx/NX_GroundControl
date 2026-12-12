@@ -7912,6 +7912,11 @@ VTOL</translation>
       <source>Model panel</source>
       <translation>Панель модели</translation>
     </message>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Video %1: the camera did not accept the login (wrong user name or password, or the account is locked); trying again less often</source>
+      <translation>Видео %1: камера не приняла логин (неверный логин или пароль, или учётная запись заблокирована); повторные попытки реже</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewGripperButton</name>

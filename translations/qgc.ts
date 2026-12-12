@@ -7886,6 +7886,11 @@ VTOL</source>
       <source>Model panel</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Video %1: the camera did not accept the login (wrong user name or password, or the account is locked); trying again less often</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>FlyViewGripperButton</name>

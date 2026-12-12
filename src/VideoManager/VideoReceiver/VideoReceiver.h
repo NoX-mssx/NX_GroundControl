@@ -102,6 +102,9 @@ signals:
     void recordingChanged(bool active);
     void recordingStarted(const QString &filename);
     void videoSizeChanged(QSize size);
+    /// NX: the camera refused the stream's login (wrong user name or password, or the account locked); the
+    /// receiver now tries less often. Once per outage.
+    void loginRefused(const QString &host);
 
     void sinkChanged(VideoSinkHandle sink);
     void nameChanged(const QString &name);

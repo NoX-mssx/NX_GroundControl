@@ -28,6 +28,7 @@
 #include <QtQuick/QQuickItem>
 
 #include <algorithm>
+#include <array>
 
 #include <gst/gst.h>
 #include <gst/video/video.h>
@@ -46,6 +47,9 @@ constexpr qint64 kWhepFirstFrameMs = 20000;
 constexpr qint64 kWhepSettleMs = 10000;
 // WebRTC reconnects at this fixed pace instead of the growing RTSP backoff
 constexpr int kWhepReconnectSec = 2;
+// NX: after a camera refuses the login of an RTSP address, its next attempts wait this long, the last value from then on.
+// Cameras lock the account after a few wrong logins (Dahua answers 403 then), and every attempt counts.
+constexpr std::array<int, 4> kLoginRetrySec = {30, 60, 120, 300};
 // kEosTimeoutNs: bus wait budget for EOS/ERROR during stop(); 3 s covers slow hw decoders.
 constexpr GstClockTime kEosTimeoutNs = 3 * GST_SECOND;
 
@@ -100,6 +104,24 @@ bool isRecoverableH265PaciError(GstMessage *msg, const GError *error, const gcha
 
     GstElementFactory *factory = gst_element_get_factory(GST_ELEMENT(src));
     return factory && (g_strcmp0(GST_OBJECT_NAME(factory), "rtph265depay") == 0);
+}
+
+// rtspsrc's answer to a login the camera refused: 401 (wrong user name or password) or 403 (account locked)
+bool isLoginRefusal(GstMessage *msg, const GError *error, const gchar *debug)
+{
+    if (!msg || !error || (error->domain != GST_RESOURCE_ERROR)) {
+        return false;
+    }
+    if ((error->code != GST_RESOURCE_ERROR_NOT_AUTHORIZED) && !(debug && g_strrstr(debug, "Forbidden (403)"))) {
+        return false;
+    }
+
+    GstObject *src = GST_MESSAGE_SRC(msg);
+    if (!src || !GST_IS_ELEMENT(src)) {
+        return false;
+    }
+    GstElementFactory *factory = gst_element_get_factory(GST_ELEMENT(src));
+    return factory && (g_strcmp0(GST_OBJECT_NAME(factory), "rtspsrc") == 0);
 }
 
 // Sets an enum or flags property of @p object to @p nick, if the object has the property and the value
@@ -201,6 +223,30 @@ void GstVideoReceiver::start(uint32_t timeout)
         qCDebug(GstVideoReceiverLog) << "Failed because URI is not specified";
         emit onStartComplete(STATUS_INVALID_URL);
         return;
+    }
+
+    // NX: the camera refused the login of this address; the video manager asks again every second, and every
+    // attempt is one more wrong login towards the camera's lockout. One start waits for the time set by
+    // _noteLoginRefused; a stop() meanwhile cancels it.
+    if ((_loginRefusals.load(std::memory_order_relaxed) > 0) && (_uri == _loginRefusedUri)) {
+        const qint64 waitMs = _loginRetryAtMs - QDateTime::currentMSecsSinceEpoch();
+        if (waitMs > 0) {
+            if (!_loginRetryPending) {
+                _loginRetryPending = true;
+                const quint64 epoch = _reconnectEpoch.load(std::memory_order_relaxed);
+                QMetaObject::invokeMethod(this, [this, epoch, waitMs, timeout]() {
+                    QTimer::singleShot(static_cast<int>(waitMs), this, [this, epoch, timeout]() {
+                        _worker->dispatch([this, epoch, timeout]() {
+                            _loginRetryPending = false;
+                            if (epoch == _reconnectEpoch.load(std::memory_order_relaxed)) {
+                                start(timeout);
+                            }
+                        });
+                    });
+                }, Qt::QueuedConnection);
+            }
+            return;
+        }
     }
 
     _timeout = timeout;
@@ -1185,6 +1231,27 @@ void GstVideoReceiver::_scheduleReconnect(const char *reason)
     }, Qt::QueuedConnection);
 }
 
+void GstVideoReceiver::_noteLoginRefused()
+{
+    if (_uri != _loginRefusedUri) {
+        _loginRefusedUri = _uri;
+        _loginRefusals.store(0, std::memory_order_relaxed);
+    }
+    const int refusals = _loginRefusals.load(std::memory_order_relaxed) + 1;
+    _loginRefusals.store(refusals, std::memory_order_relaxed);
+    const int last = static_cast<int>(kLoginRetrySec.size()) - 1;
+    const int waitSec = kLoginRetrySec[static_cast<size_t>(std::min(refusals - 1, last))];
+    _loginRetryAtMs = QDateTime::currentMSecsSinceEpoch() + (static_cast<qint64>(waitSec) * 1000);
+
+    const QUrl url(_uri);
+    qCWarning(GstVideoReceiverLog) << "Camera refused the login of" << url.toDisplayString(QUrl::RemoveUserInfo)
+                                   << "- next attempt in" << waitSec << "s";
+    // Once per outage: the refusals that follow are the same problem
+    if (refusals == 1) {
+        emit loginRefused(url.host());
+    }
+}
+
 void GstVideoReceiver::dumpPipelineGraph(const QString &tag)
 {
     _worker->dispatch([this, tag]() {
@@ -1713,6 +1780,13 @@ void GstVideoReceiver::_noteTeeFrame(GstPad* pad, const GstBuffer* buffer)
         QMetaObject::invokeMethod(
             this, [this]() { _reconnectAttempts.store(0, std::memory_order_relaxed); }, Qt::QueuedConnection);
     }
+    // NX: the login is accepted again, so a later refusal starts the waits from the beginning
+    if (_loginRefusals.load(std::memory_order_relaxed) != 0) {
+        _worker->dispatch([this]() {
+            _loginRefusals.store(0, std::memory_order_relaxed);
+            _loginRefusedUri.clear();
+        });
+    }
     const quint64 sourceFrames = _sourceFrameCount.fetch_add(1, std::memory_order_relaxed) + 1;
 
     // Source quality counters for the periodic "Source flow" line: gaps and damaged data coming out
@@ -2183,6 +2257,7 @@ gboolean GstVideoReceiver::_onBusMessage(GstBus * /* bus */, GstMessage *msg, gp
         }
 
         const bool recoverableH265PaciError = isRecoverableH265PaciError(msg, error, debug);
+        const bool loginRefused = isLoginRefusal(msg, error, debug);
         if (recoverableH265PaciError) {
             qCWarning(GstVideoReceiverLog)
                 << "Ignoring unsupported H.265 RTP PACI packet from rtph265depay:" << (error ? error->message : "");
@@ -2217,8 +2292,11 @@ gboolean GstVideoReceiver::_onBusMessage(GstBus * /* bus */, GstMessage *msg, gp
 
         // GPU-side ERROR handling (cached-device drop) runs in HwBuffers::dispatchBusMessage above.
         // _scheduleReconnect calls stop() then queues a backoff retry if autoReconnect is on.
-        pThis->_worker->dispatch([pThis]() {
+        pThis->_worker->dispatch([pThis, loginRefused]() {
             qCDebug(GstVideoReceiverLog) << "Stopping because of error";
+            if (loginRefused) {
+                pThis->_noteLoginRefused();
+            }
             pThis->_scheduleReconnect("pipeline error");
         });
         break;

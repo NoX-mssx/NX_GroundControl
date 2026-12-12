@@ -120,6 +120,8 @@ private:
     /// `reason` is logged so reconnect storms are diagnosable. No-op when
     /// autoReconnect() is disabled.
     void _scheduleReconnect(const char *reason);
+    /// The camera refused the login of _uri (RTSP 401/403): the next start waits, longer with each refusal
+    void _noteLoginRefused();
 
     /// Returns a strong ref to _pipeline (caller must gst_object_unref) or nullptr if torn down.
     /// Bus sync-message callbacks run on the streaming thread concurrent with stop() on the
@@ -184,6 +186,10 @@ private:
     GstVideoWorker *_worker = nullptr;
     std::atomic<int> _reconnectAttempts = 0;     ///< Written on the streaming thread (_noteTeeFrame) and GUI thread (reconnect lambda); atomic.
     std::atomic<quint64> _reconnectEpoch = 0;    ///< Bumped on every stop() — pending singleShot lambdas check this before firing, replacing an explicit cancel/pending-flag pair.
+    std::atomic<int> _loginRefusals = 0;         ///< Refused logins of _loginRefusedUri in a row; read on the streaming thread, written on the worker
+    QString _loginRefusedUri;                    ///< Worker thread, as the two below
+    qint64 _loginRetryAtMs = 0;                  ///< No start of _loginRefusedUri before this time
+    bool _loginRetryPending = false;             ///< A start waits for _loginRetryAtMs
     std::atomic<quint64> _sourceFrameCount =
         0;  ///< Tee-probe frame tally (streaming thread); drives the source-side flow heartbeat log.
     bool _isWhep = false;                          ///< WebRTC from a WHEP server; set by start() on the worker thread

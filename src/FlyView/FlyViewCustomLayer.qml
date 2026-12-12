@@ -1041,6 +1041,14 @@ Item {
             function onProblem(text, level) { mainWindow.addVehicleNotice(text, level, false) }
         }
 
+        // A camera refused the video login: the stream now tries less often, so the camera does not lock the account
+        Connections {
+            target: QGroundControl.videoManager
+            function onStreamLoginRefused(host) {
+                mainWindow.addVehicleNotice(qsTr("Video %1: the camera did not accept the login (wrong user name or password, or the account is locked); trying again less often").arg(host), 1, false)
+            }
+        }
+
         // A WebRTC stream reconnects by itself every 2 s; why it dropped goes under the "!", once per outage
         Connections {
             target: WebRtcVideoStatus
