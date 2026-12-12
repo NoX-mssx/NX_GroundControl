@@ -1947,6 +1947,14 @@ QJsonObject RoomManager::_packBundle(LinkConfiguration *config, QString *error) 
 
     if (!config->vehicleModel().isEmpty() && VehicleModelManager::instance()) {
         QVariantMap model = VehicleModelManager::instance()->modelForLink(config->vehicleModel(), config->room());
+        // Camera passwords and addresses saved on another computer (a copied settings folder) are empty here:
+        // sent, they would wipe the cameras of everyone in the room
+        if (VehicleModelManager::hasUnreadableSecrets(model)) {
+            *error = tr("Vehicle \"%1\" was not sent to the room: the camera passwords and addresses of its model \"%2\" "
+                        "were saved on another computer and cannot be read here. Enter them again in Vehicle Models.")
+                         .arg(config->name(), config->vehicleModel());
+            return QJsonObject();
+        }
         if (!model.isEmpty()) {
             // Which room the admin keeps it in is no business of the operators
             (void) model.remove(QStringLiteral("room"));

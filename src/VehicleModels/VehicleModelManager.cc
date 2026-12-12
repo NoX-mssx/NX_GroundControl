@@ -37,6 +37,8 @@ constexpr const char *kNameKey = "name";
 constexpr const char *kCamerasKey = "cameras";
 constexpr const char *kPasswordKey = "password";
 constexpr const char *kProtectedSuffix = "Protected";
+/// In memory: the stored value of a secret camera field that cannot be read on this computer
+constexpr const char *kUnreadableSuffix = "Unreadable";
 
 struct CameraType {
     const char *name;
@@ -310,33 +312,69 @@ QJsonObject modelToExchange(const QVariantMap &model)
     return exchange;
 }
 
-/// Swaps the secret camera fields between their in-memory and on-disk form. The stream and talk URLs count
-/// as secret because they embed the camera credentials.
-QVariantList convertCameraSecrets(const QVariantList &cameras, bool forDisk)
+/// The secret camera fields. The stream and talk URLs count as secret because they embed the camera credentials.
+const QStringList &cameraSecretKeys()
 {
-    static const QStringList secretKeys = {
+    static const QStringList keys = {
         QString::fromLatin1(kPasswordKey),
         QStringLiteral("mainUrl"),
         QStringLiteral("secondaryUrl"),
         QStringLiteral("talkUrl"),
     };
+    return keys;
+}
 
+/// Swaps the secret camera fields between their in-memory and on-disk form. A field saved on another computer
+/// (a copied settings folder) cannot be read here: it is empty in memory, with the stored value kept beside it
+/// under the field name plus kUnreadableSuffix, and written back unchanged until it is entered again here.
+QVariantList convertCameraSecrets(const QVariantList &cameras, bool forDisk)
+{
     QVariantList converted;
     for (const QVariant &cameraVar : cameras) {
         QVariantMap camera = cameraVar.toMap();
-        for (const QString &key : secretKeys) {
+        for (const QString &key : cameraSecretKeys()) {
             const QString protectedKey = key + QLatin1String(kProtectedSuffix);
+            const QString unreadableKey = key + QLatin1String(kUnreadableSuffix);
             if (forDisk) {
-                camera[protectedKey] = SecretProtector::protect(camera.value(key).toString());
+                const QString value = camera.value(key).toString();
+                const QString unreadable = camera.value(unreadableKey).toString();
+                camera[protectedKey] = (value.isEmpty() && !unreadable.isEmpty()) ? unreadable : SecretProtector::protect(value);
                 camera.remove(key);
+                camera.remove(unreadableKey);
             } else {
-                camera[key] = SecretProtector::unprotect(camera.value(protectedKey).toString());
+                // An empty secret is stored empty, so a stored value that gives nothing was protected elsewhere
+                const QString stored = camera.value(protectedKey).toString();
+                const QString value = SecretProtector::unprotect(stored);
+                camera[key] = value;
+                if (value.isEmpty() && !stored.isEmpty()) {
+                    camera[unreadableKey] = stored;
+                }
                 camera.remove(protectedKey);
             }
         }
         converted.append(camera);
     }
     return converted;
+}
+
+/// A secret entered again here replaces the one that could not be read
+QVariantMap withoutResolvedSecrets(const QVariantMap &model)
+{
+    QVariantMap cleaned = model;
+    QVariantList cameras;
+    for (const QVariant &cameraVar : model.value(QLatin1String(kCamerasKey)).toList()) {
+        QVariantMap camera = cameraVar.toMap();
+        for (const QString &key : cameraSecretKeys()) {
+            if (!camera.value(key).toString().isEmpty()) {
+                camera.remove(key + QLatin1String(kUnreadableSuffix));
+            }
+        }
+        cameras.append(camera);
+    }
+    if (model.contains(QLatin1String(kCamerasKey))) {
+        cleaned[QLatin1String(kCamerasKey)] = cameras;
+    }
+    return cleaned;
 }
 
 } // namespace
@@ -1002,6 +1040,19 @@ QVariantMap VehicleModelManager::model(const QString &name) const
     return _models.at(index).toMap();
 }
 
+bool VehicleModelManager::hasUnreadableSecrets(const QVariantMap &model)
+{
+    for (const QVariant &cameraVar : model.value(QLatin1String(kCamerasKey)).toList()) {
+        const QVariantMap camera = cameraVar.toMap();
+        for (const QString &key : cameraSecretKeys()) {
+            if (camera.contains(key + QLatin1String(kUnreadableSuffix))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 QVariantMap VehicleModelManager::modelForLink(const QString &name, const QString &room) const
 {
     if (name.startsWith(QLatin1String("room:"))) {
@@ -1096,7 +1147,7 @@ QString VehicleModelManager::saveModel(const QString &originalName, const QVaria
         return tr("A model named \"%1\" already exists.").arg(name);
     }
 
-    QVariantMap stored = model;
+    QVariantMap stored = withoutResolvedSecrets(model);
     stored[kNameKey] = name;
     stored[QLatin1String(RoomScope::kRoomKey)] = scope;
 

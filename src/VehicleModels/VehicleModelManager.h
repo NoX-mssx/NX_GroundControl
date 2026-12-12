@@ -112,6 +112,8 @@ public:
     Q_INVOKABLE QVariantMap model(const QString &name) const;
     /// The model a link refers to: the one of that name in the link's room, else any of that name
     QVariantMap modelForLink(const QString &name, const QString &room) const;
+    /// Whether camera passwords or addresses of the model were saved on another computer and cannot be read here
+    static bool hasUnreadableSecrets(const QVariantMap &model);
     /// Copies a model into another room scope unless one of that name is there already (a link moved to that room
     /// keeps its model). @return an empty string on success, otherwise a message for the user
     Q_INVOKABLE QString copyModelToRoom(const QString &name, const QString &fromRoom, const QString &toRoom);

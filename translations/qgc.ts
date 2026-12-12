@@ -23961,6 +23961,16 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>+ Row</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Saved on another computer and unreadable here: %1. Enter them again and save, otherwise the room's vehicles with this model are not sent to the room.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>camera %1</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>VehicleRotationCal</name>
@@ -25476,6 +25486,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../src/Rooms/RoomManager.cc" line="1" />
       <source>The vehicle has no admin tunnel.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>Vehicle &quot;%1&quot; was not sent to the room: the camera passwords and addresses of its model &quot;%2&quot; were saved on another computer and cannot be read here. Enter them again in Vehicle Models.</source>
       <translation type="unfinished" />
     </message>
   </context>

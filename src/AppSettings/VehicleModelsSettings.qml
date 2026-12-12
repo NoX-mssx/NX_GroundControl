@@ -531,6 +531,23 @@ Rectangle {
                     }
                 }
 
+                // Passwords and stream addresses saved on another computer (a copied settings folder) cannot be read
+                // here: they stay stored as they were, but the model does not go to the room until they are entered
+                QGCLabel {
+                    Layout.fillWidth:   true
+                    visible:            _unreadable.length > 0
+                    wrapMode:           Text.WordWrap
+                    color:              qgcPal.colorOrange
+                    text:               qsTr("Saved on another computer and unreadable here: %1. Enter them again and save, otherwise the room's vehicles with this model are not sent to the room.").arg(_unreadable.join(", "))
+
+                    readonly property var _unreadable: (root._edit.cameras || []).map(function(camera, index) {
+                        const unreadable = [ "password", "mainUrl", "secondaryUrl", "talkUrl" ].some(function(key) {
+                            return camera[key + "Unreadable"] !== undefined && (camera[key] || "") === ""
+                        })
+                        return unreadable ? (camera.name || qsTr("camera %1").arg(index + 1)) : ""
+                    }).filter(function(name) { return name !== "" })
+                }
+
                 GridLayout {
                     Layout.fillWidth:   true
                     columns:            editorFlickable.width > ScreenTools.defaultFontPixelWidth * 110 ? 2 : 1
