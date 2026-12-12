@@ -110,6 +110,14 @@
             "label": "Show motor telemetry"
         },
         {
+            "name": "showModelPanel",
+            "shortDesc": "Show the vehicle model's panel on the drive screen.",
+            "longDesc": "Shows the panel with the timers, stopwatches and texts of the vehicle model at the top left of the drive screen, when the model has panel rows.",
+            "type": "bool",
+            "default": true,
+            "label": "Show model panel"
+        },
+        {
             "name": "showRecControl",
             "shortDesc": "Show Video Record Control",
             "longDesc": "Show recording control in the UI.",

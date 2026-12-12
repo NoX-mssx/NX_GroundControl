@@ -7907,6 +7907,11 @@ VTOL</translation>
       <source>Picture format</source>
       <translation>Формат картинки</translation>
     </message>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Model panel</source>
+      <translation>Панель модели</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewGripperButton</name>
@@ -23976,6 +23981,51 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>RC channel: a transmitter channel from 5 to 18, sent as if from the TX12 (RC override) and held while NX Rover is connected. The vehicle does what its RCx_OPTION for that channel says. Not sent while the local HotRC remote has the vehicle; RC_OVERRIDE_TIME must not be 0.</source>
       <translation>RC-канал: канал пульта от 5 до 18. Передаётся так, будто он идёт с TX12 (подмена RC), и держится, пока NX Rover подключён. Что он делает на борту, задаёт RCx_OPTION этого канала. Не передаётся, пока борт у местного пульта HotRC; RC_OVERRIDE_TIME не должен быть 0.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Panel on the main screen</source>
+      <translation>Панель на главном экране</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Rows shown in a panel at the top left of the main screen (on/off in the gear menu). A timer counts down from its time, a stopwatch counts up; a row with a button starts when the button is switched on and stops and resets when it is switched off. A timer at zero blinks red. A text row lights up while its button is on.</source>
+      <translation>Строки панели слева вверху главного экрана (вкл/выкл в меню-шестерёнке). Таймер считает вниз от своего времени, секундомер — вверх. Строка с кнопкой запускается, когда кнопку включают, и останавливается со сбросом, когда выключают. Таймер на нуле мигает красным. Строка-надпись подсвечивается, пока её кнопка включена.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>No button</source>
+      <translation>Без кнопки</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Button %1</source>
+      <translation>Кнопка %1</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Name</source>
+      <translation>Название</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Timer</source>
+      <translation>Таймер</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Stopwatch</source>
+      <translation>Секундомер</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Text</source>
+      <translation>Надпись</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>+ Row</source>
+      <translation>+ Строка</translation>
     </message>
   </context>
   <context>

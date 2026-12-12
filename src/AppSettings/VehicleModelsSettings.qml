@@ -25,7 +25,42 @@ Rectangle {
 
     function _blankModel() {
         return { name: "", cameras: [], buttons: [], motorTelemetry: _blankMotorTelemetry(), battery: _blankBattery(),
-                 rcControl: _blankRcControl() }
+                 rcControl: _blankRcControl(), panel: { rows: [] } }
+    }
+
+    // A row of the panel on the main screen: a timer counting down from seconds, a stopwatch or a text, started
+    // and stopped by a model button (index into buttons, -1: none)
+    function _blankPanelRow() {
+        return { title: "", type: "timer", seconds: 60, text: "", button: -1 }
+    }
+
+    /// Seconds as m:ss, or h:mm:ss from an hour
+    function _formatDuration(seconds) {
+        const total = Math.max(0, Math.round(seconds))
+        const hours = Math.floor(total / 3600)
+        const minutes = Math.floor((total % 3600) / 60)
+        const rest = String(total % 60).padStart(2, "0")
+        return hours > 0 ? hours + ":" + String(minutes).padStart(2, "0") + ":" + rest : minutes + ":" + rest
+    }
+
+    /// "90", "1:30" or "1:02:03" in seconds; -1 when it is none of these
+    function _parseDuration(text) {
+        const parts = text.trim().split(":")
+        if (parts.length > 3 || parts.some(part => !/^[0-9]+$/.test(part))) {
+            return -1
+        }
+        return parts.reduce((total, part) => total * 60 + parseInt(part), 0)
+    }
+
+    // A deleted button: rows bound to it lose the binding, rows bound to later buttons follow their button
+    function _buttonRemoved(index) {
+        for (const row of (_edit.panel ? _edit.panel.rows : [])) {
+            if (row.button === index) {
+                row.button = -1
+            } else if (row.button > index) {
+                row.button--
+            }
+        }
     }
 
     // MAVLink joystick, with the UDP RC settings at the values of zmiy_rc_emulator.py ready for a switch
@@ -74,6 +109,7 @@ Rectangle {
             copy.motorTelemetry = Object.assign(_blankMotorTelemetry(), copy.motorTelemetry || {})
             copy.battery = Object.assign(_blankBattery(), copy.battery || {})
             copy.rcControl = Object.assign(_blankRcControl(), copy.rcControl || {})
+            copy.panel = { rows: (copy.panel && copy.panel.rows) || [] }
             _edit = copy
         } else {
             _originalName = ""
@@ -905,6 +941,7 @@ Rectangle {
                                 text: qsTr("Delete Button")
                                 onClicked: {
                                     root._edit.buttons.splice(buttonGroup.index, 1)
+                                    root._buttonRemoved(buttonGroup.index)
                                     root._refresh()
                                 }
                             }
@@ -916,6 +953,104 @@ Rectangle {
                                     root._refresh()
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Panel on the main screen: timers, stopwatches and texts, started by the model's buttons
+                SettingsGroupLayout {
+                    id:                 panelGroup
+                    Layout.fillWidth:   true
+                    Layout.topMargin:   _margins * 0.5
+                    heading:            qsTr("Panel on the main screen")
+                    headingDescription: qsTr("Rows shown in a panel at the top left of the main screen (on/off in the gear menu). A timer counts down from its time, a stopwatch counts up; a row with a button starts when the button is switched on and stops and resets when it is switched off. A timer at zero blinks red. A text row lights up while its button is on.")
+
+                    readonly property var _rows: root._edit.panel ? root._edit.panel.rows : []
+                    readonly property var _buttonNames: [ qsTr("No button") ].concat(root._edit.buttons.map(function(button, index) {
+                        return button.name !== "" ? button.name : qsTr("Button %1").arg(index + 1)
+                    }))
+
+                    Repeater {
+                        model: panelGroup._rows
+
+                        RowLayout {
+                            id:                 panelRow
+                            Layout.fillWidth:   true
+                            spacing:            ScreenTools.defaultFontPixelWidth
+
+                            required property var modelData
+                            required property int index
+
+                            property var row: root._edit.panel.rows[index]
+
+                            QGCTextField {
+                                Layout.fillWidth:   true
+                                text:               panelRow.modelData.title
+                                placeholderText:    qsTr("Name")
+                                onTextEdited:       panelRow.row.title = text
+                            }
+
+                            QGCComboBox {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 16
+                                model:                  [ qsTr("Timer"), qsTr("Stopwatch"), qsTr("Text") ]
+                                currentIndex:           [ "timer", "stopwatch", "text" ].indexOf(panelRow.modelData.type)
+                                onActivated: (typeIndex) => {
+                                    panelRow.row.type = [ "timer", "stopwatch", "text" ][typeIndex]
+                                    root._refresh()
+                                }
+                            }
+
+                            // Timer: its time. Text: what the row says.
+                            QGCTextField {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 14
+                                visible:                panelRow.modelData.type === "timer"
+                                text:                   root._formatDuration(panelRow.modelData.seconds || 0)
+                                placeholderText:        "1:30"
+                                onEditingFinished: {
+                                    const seconds = root._parseDuration(text)
+                                    if (seconds > 0) {
+                                        panelRow.row.seconds = seconds
+                                    }
+                                    text = root._formatDuration(panelRow.row.seconds || 0)
+                                }
+                            }
+                            QGCTextField {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 14
+                                visible:                panelRow.modelData.type === "text"
+                                text:                   panelRow.modelData.text || ""
+                                placeholderText:        qsTr("Text")
+                                onTextEdited:           panelRow.row.text = text
+                            }
+                            Item {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 14
+                                visible:                panelRow.modelData.type === "stopwatch"
+                            }
+
+                            QGCComboBox {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 18
+                                model:                  panelGroup._buttonNames
+                                currentIndex:           (panelRow.modelData.button ?? -1) + 1
+                                onActivated:            (buttonIndex) => panelRow.row.button = buttonIndex - 1
+                            }
+
+                            QGCButton {
+                                text:       "✕"
+                                onClicked: {
+                                    root._edit.panel.rows.splice(panelRow.index, 1)
+                                    root._refresh()
+                                }
+                            }
+                        }
+                    }
+
+                    QGCButton {
+                        text: qsTr("+ Row")
+                        onClicked: {
+                            if (!root._edit.panel) {
+                                root._edit.panel = { rows: [] }
+                            }
+                            root._edit.panel.rows.push(root._blankPanelRow())
+                            root._refresh()
                         }
                     }
                 }

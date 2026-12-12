@@ -7881,6 +7881,11 @@ VTOL</source>
       <source>Picture format</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Model panel</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>FlyViewGripperButton</name>
@@ -23909,6 +23914,51 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>RC channel: a transmitter channel from 5 to 18, sent as if from the TX12 (RC override) and held while NX Rover is connected. The vehicle does what its RCx_OPTION for that channel says. Not sent while the local HotRC remote has the vehicle; RC_OVERRIDE_TIME must not be 0.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Panel on the main screen</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Rows shown in a panel at the top left of the main screen (on/off in the gear menu). A timer counts down from its time, a stopwatch counts up; a row with a button starts when the button is switched on and stops and resets when it is switched off. A timer at zero blinks red. A text row lights up while its button is on.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>No button</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Button %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Name</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Timer</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Stopwatch</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Text</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>+ Row</source>
       <translation type="unfinished" />
     </message>
   </context>

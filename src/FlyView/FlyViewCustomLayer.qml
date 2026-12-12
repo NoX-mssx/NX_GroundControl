@@ -290,6 +290,14 @@ Item {
         defaultY:       _root.height - _root.parentToolInsets.bottomEdgeLeftInset - (2 * (_root._auxiliaryHeight + _root._windowMargin))
     }
 
+    // The vehicle model's panel: timers, stopwatches and texts, at the top left until dragged elsewhere
+    NxModelPanel {
+        defaultX:       _root._windowMargin
+        defaultY:       _root.parentToolInsets.topEdgeLeftInset + _root._windowMargin
+        glassColor:     _root._glassColor
+        glassBorder:    _root._glassBorder
+    }
+
     // Camera controls on the right edge
     Rectangle {
         id:                     cameraControls
@@ -1122,6 +1130,13 @@ Item {
                 visible:    MotorTelemetryMonitor.config.enabled === true
                 checked:    _root._videoSettings.showMotorTelemetryOverlay.rawValue
                 onClicked:  _root._videoSettings.showMotorTelemetryOverlay.rawValue = checked
+            }
+
+            QGCCheckBox {
+                text:       qsTr("Model panel")
+                visible:    ((VehicleModelManager.activeModel.panel || {}).rows || []).length > 0
+                checked:    _root._videoSettings.showModelPanel.rawValue
+                onClicked:  _root._videoSettings.showModelPanel.rawValue = checked
             }
 
             // Shown while the room broadcasts; off also stops the sound
