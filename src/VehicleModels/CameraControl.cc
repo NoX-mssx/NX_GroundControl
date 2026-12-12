@@ -259,9 +259,21 @@ void CameraControl::_runDahua(const Camera &camera, const QString &command, cons
 {
     QStringList queries;
     if ((command == QLatin1String("day")) || (command == QLatin1String("night"))) {
-        // Mode 0 pins the camera to the profile in Config[0]: 0 = day profile, 1 = night profile.
+        const bool day = (command == QLatin1String("day"));
+        // The profile. Older firmware: Mode 0 pins the camera to the profile in Config[0] (0 day, 1 night).
+        // Newer firmware (WizSense) answers that with OK but keeps its profile; it takes ConfigEx instead.
         queries.append(QStringLiteral("/cgi-bin/configManager.cgi?action=setConfig&VideoInMode[0].Mode=0&VideoInMode[0].Config[0]=%1")
-                           .arg((command == QLatin1String("day")) ? 0 : 1));
+                           .arg(day ? 0 : 1));
+        queries.append(QStringLiteral("/cgi-bin/configManager.cgi?action=setConfig&VideoInMode[0].ConfigEx=%1")
+                           .arg(day ? QStringLiteral("Day") : QStringLiteral("Night")));
+        // A profile may still switch colour and black-and-white by itself (by brightness): the profile switched to
+        // is set to colour or black-and-white. Newer firmware keeps that per profile in VideoInDayNight, older
+        // firmware in VideoInOptions.DayNightColor (0 colour, 2 black-and-white). Each is a request of its own, as
+        // a camera refuses a whole request for a name it does not have.
+        queries.append(QStringLiteral("/cgi-bin/configManager.cgi?action=setConfig&VideoInDayNight[0][%1].Mode=%2")
+                           .arg(day ? 0 : 1)
+                           .arg(day ? QStringLiteral("Color") : QStringLiteral("BlackWhite")));
+        queries.append(QStringLiteral("/cgi-bin/configManager.cgi?action=setConfig&VideoInOptions[0].DayNightColor=%1").arg(day ? 0 : 2));
     } else if ((command == QLatin1String("irOn")) || (command == QLatin1String("irOff"))) {
         // Newer firmware keeps the illuminator per profile (day, night, normal) under Lighting_V2, older
         // firmware under Lighting. Both are sent; the camera rejects the one it does not have.
