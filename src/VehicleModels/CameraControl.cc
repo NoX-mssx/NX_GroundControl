@@ -206,6 +206,29 @@ QString soapEnvelope(const QString &header, const QString &body)
                           "<s:Header>%1</s:Header><s:Body>%2</s:Body></s:Envelope>").arg(header, body);
 }
 
+/// How a Dahua camera chooses its profile (0 day, 1 night, 2 normal), from its VideoInMode
+struct DahuaProfiles {
+    bool fixed = false;  ///< Kept to the one profile in Config[0] ("full time")
+    int profile = -1;    ///< Config[0]
+};
+
+DahuaProfiles dahuaProfiles(const QByteArray &videoInMode)
+{
+    static const QRegularExpression modeLine(QStringLiteral(R"(VideoInMode(?:\[0\])?\.Mode=(\d+))"));
+    static const QRegularExpression firstLine(QStringLiteral(R"(VideoInMode(?:\[0\])?\.Config\[0\]=(\d+))"));
+    static const QRegularExpression secondLine(QStringLiteral(R"(VideoInMode(?:\[0\])?\.Config\[1\]=)"));
+    const QString text = QString::fromUtf8(videoInMode);
+    const QRegularExpressionMatch mode = modeLine.match(text);
+    const QRegularExpressionMatch first = firstLine.match(text);
+    DahuaProfiles profiles;
+    if (first.hasMatch()) {
+        profiles.profile = first.captured(1).toInt();
+        profiles.fixed = mode.hasMatch() && (mode.captured(1).toInt() == 0) && !secondLine.match(text).hasMatch() &&
+                         (profiles.profile >= 0) && (profiles.profile <= 2);
+    }
+    return profiles;
+}
+
 } // namespace
 
 CameraControl::CameraControl(QObject *parent)
@@ -292,53 +315,71 @@ void CameraControl::_runDahua(const Camera &camera, const QString &command, cons
 
 void CameraControl::_dahuaDayNight(const Camera &camera, bool day, const Job &job)
 {
-    // Colour or black-and-white is a setting of each profile (VideoInDayNight: Color, BlackWhite, or Brightness for
-    // automatic), and the profile in use is set to it. Switching the profile instead (VideoInMode Config[0]) is
-    // answered with OK but not done by newer firmware (DH-IPC-HFW2449T-AS-IL). The profile in use is Config[0]
-    // when the camera keeps to one (Mode 0); when it switches them by brightness or time, all three are set.
+    // Profiles: 0 day, 1 night, 2 normal. A camera kept to one profile ("full time" in its web page) has it in
+    // VideoInMode Config[0] alone, and switching it brings all that profile's settings. A camera switching between
+    // two by brightness has Config[0] and Config[1], and answers a new Config[0] with OK but keeps them: there the
+    // profiles are set to colour or black-and-white instead. The switch is read back, as some answer OK and keep it.
     const QString base = QStringLiteral("http://%1/cgi-bin/configManager.cgi?action=").arg(camera.host);
     const QUrl modeUrl(base + QStringLiteral("getConfig&name=VideoInMode"));
-    _get(camera, modeUrl, [this, camera, day, job, base](bool ok, const QByteArray &body) {
+    const int wanted = day ? 0 : 1;
+    _get(camera, modeUrl, [this, camera, day, job, base, modeUrl, wanted](bool ok, const QByteArray &body) {
         // Another request with a refused login would count towards the camera's lockout
         if (!ok && (_lastFailure.value(camera.host) == tr("wrong user name or password"))) {
             _finish(job, false);
             return;
         }
-
-        static const QRegularExpression modeLine(QStringLiteral(R"(VideoInMode(?:\[0\])?\.Mode=(\d+))"));
-        static const QRegularExpression profileLine(QStringLiteral(R"(VideoInMode(?:\[0\])?\.Config\[0\]=(\d+))"));
-        const QString text = QString::fromUtf8(body);
-        const QRegularExpressionMatch mode = modeLine.match(text);
-        const QRegularExpressionMatch profile = profileLine.match(text);
-        QList<int> profiles{0, 1, 2};
-        const bool oneProfile = ok && mode.hasMatch() && (mode.captured(1).toInt() == 0) && profile.hasMatch();
-        if (oneProfile && (profile.captured(1).toInt() <= 2)) {
-            profiles = {profile.captured(1).toInt()};
+        const DahuaProfiles profiles = ok ? dahuaProfiles(body) : DahuaProfiles();
+        if (!profiles.fixed) {
+            _dahuaColour(camera, day, {0, 1, 2}, job);
+            return;
+        }
+        if (profiles.profile == wanted) {
+            _finish(job, true);
+            return;
         }
 
-        const QString colour = day ? QStringLiteral("Color") : QStringLiteral("BlackWhite");
-        QString settings = QStringLiteral("setConfig");
-        for (const int index : std::as_const(profiles)) {
-            settings += QStringLiteral("&VideoInDayNight[0][%1].Mode=%2").arg(index).arg(colour);
-        }
-        _get(camera, QUrl(base + settings), [this, camera, day, job, base](bool setOk, const QByteArray &setBody) {
-            if (setOk && setBody.trimmed().startsWith("OK")) {
-                _finish(job, true);
-                return;
-            }
+        const QUrl switchUrl(base + QStringLiteral("setConfig&VideoInMode[0].Config[0]=%1").arg(wanted));
+        _get(camera, switchUrl, [this, camera, day, job, modeUrl, wanted, profiles](bool, const QByteArray &) {
             if (_lastFailure.value(camera.host) == tr("wrong user name or password")) {
                 _finish(job, false);
                 return;
             }
-            // Older firmware without VideoInDayNight: Mode 0 pins the camera to the profile in Config[0], 0 the
-            // day profile and 1 the night profile
-            qCWarning(NxCameraControlLog) << job.label << "through VideoInDayNight refused - switching the profile";
-            const QString profileSwitch =
-                QStringLiteral("setConfig&VideoInMode[0].Mode=0&VideoInMode[0].Config[0]=%1").arg(day ? 0 : 1);
-            _get(camera, QUrl(base + profileSwitch), [this, job](bool switchOk, const QByteArray &switchBody) {
-                const bool accepted = switchOk && switchBody.trimmed().startsWith("OK");
-                _finish(job, accepted, accepted ? QString() : tr("the camera did not accept the request"));
+            _get(camera, modeUrl, [this, camera, day, job, wanted, profiles](bool readOk, const QByteArray &readBody) {
+                if (readOk && (dahuaProfiles(readBody).profile == wanted)) {
+                    _finish(job, true);
+                    return;
+                }
+                qCWarning(NxCameraControlLog) << job.label << "- the camera kept its profile; setting its colour";
+                _dahuaColour(camera, day, {profiles.profile}, job);
             });
+        });
+    });
+}
+
+void CameraControl::_dahuaColour(const Camera &camera, bool day, const QList<int> &profiles, const Job &job)
+{
+    const QString base = QStringLiteral("http://%1/cgi-bin/configManager.cgi?action=").arg(camera.host);
+    const QString colour = day ? QStringLiteral("Color") : QStringLiteral("BlackWhite");
+    QString settings = QStringLiteral("setConfig");
+    for (const int index : profiles) {
+        settings += QStringLiteral("&VideoInDayNight[0][%1].Mode=%2").arg(index).arg(colour);
+    }
+    _get(camera, QUrl(base + settings), [this, camera, day, job, base](bool ok, const QByteArray &body) {
+        if (ok && body.trimmed().startsWith("OK")) {
+            _finish(job, true);
+            return;
+        }
+        if (_lastFailure.value(camera.host) == tr("wrong user name or password")) {
+            _finish(job, false);
+            return;
+        }
+        // Older firmware without VideoInDayNight: Mode 0 pins the camera to the profile in Config[0]
+        qCWarning(NxCameraControlLog) << job.label << "through VideoInDayNight refused - switching the profile";
+        const QString profileSwitch =
+            QStringLiteral("setConfig&VideoInMode[0].Mode=0&VideoInMode[0].Config[0]=%1").arg(day ? 0 : 1);
+        _get(camera, QUrl(base + profileSwitch), [this, job](bool switchOk, const QByteArray &switchBody) {
+            const bool accepted = switchOk && switchBody.trimmed().startsWith("OK");
+            _finish(job, accepted, accepted ? QString() : tr("the camera did not accept the request"));
         });
     });
 }

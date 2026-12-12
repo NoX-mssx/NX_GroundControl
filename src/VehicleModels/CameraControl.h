@@ -79,8 +79,11 @@ private:
     using LapiChange = std::function<bool(QJsonObject &data)>;
 
     void _runDahua(const Camera &camera, const QString &command, const Job &job);
-    /// Day or night of a Dahua camera: colour or black-and-white for the profile in use
+    /// Day or night of a Dahua camera: its day or night profile when it keeps to one, otherwise colour or
+    /// black-and-white for its profiles
     void _dahuaDayNight(const Camera &camera, bool day, const Job &job);
+    /// Sets the Dahua @p profiles to colour (@p day) or black-and-white
+    void _dahuaColour(const Camera &camera, bool day, const QList<int> &profiles, const Job &job);
     void _runHikvision(const Camera &camera, const QString &command, const Job &job);
     /// @param filterType "day" or "night"
     void _hikvisionSetIrcut(const Camera &camera, const QString &filterType, const Done &done);
