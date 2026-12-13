@@ -50,6 +50,9 @@ public:
 
     QString boardId() const { return _boardId; }
 
+    /// WireGuard service of the admin tunnel in use (coming up or watched), empty when there is none
+    QString tunnel() const { return _tunnel; }
+
     /// Why the room vehicle @p boardId cannot be watched now, empty if it can
     Q_INVOKABLE QString watchProblem(const QString& boardId) const;
     /// Starts watching the room vehicle @p boardId; the tunnel comes up in the background.

@@ -1,4 +1,8 @@
 #include "WireGuardTunnel.h"
+#include "AdminWatch.h"
+#include "LinkConfiguration.h"
+#include "LinkInterface.h"
+#include "LinkManager.h"
 #include "QGCLoggingCategory.h"
 #include "RoomManager.h"
 #include "RoomScope.h"
@@ -17,6 +21,8 @@
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTemporaryFile>
 #include <QtCore/QThread>
+
+#include <vector>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -955,6 +961,82 @@ QString WireGuardTunnel::start(const QString &tunnelName)
 #else
     Q_UNUSED(tunnelName);
     return tr("WireGuard tunnels are only supported on Windows.");
+#endif
+}
+
+int WireGuardTunnel::closeStuckTunnels()
+{
+#ifdef Q_OS_WIN
+    QStringList inUse;
+    for (const SharedLinkInterfacePtr &link : LinkManager::instance()->links()) {
+        const SharedLinkConfigurationPtr config = link ? link->linkConfiguration() : nullptr;
+        if (config && !config->wireGuardProfile().isEmpty()) {
+            inUse.append(tunnelForProfile(config->wireGuardProfile(), config->room()));
+        }
+    }
+    inUse.append(AdminWatch::instance()->tunnel());
+
+    const SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE);
+    if (!manager) {
+        qCWarning(WireGuardTunnelLog) << "Cannot list the services" << GetLastError();
+        return 0;
+    }
+    const QString prefix = serviceName(QString());
+    QStringList running;
+    DWORD resume = 0;
+    for (;;) {
+        DWORD needed = 0;
+        DWORD count = 0;
+        if (EnumServicesStatusExW(manager, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_ACTIVE, nullptr, 0, &needed, &count,
+                                  &resume, nullptr) ||
+            (GetLastError() != ERROR_MORE_DATA)) {
+            break;
+        }
+        // From operator new, so aligned for the structures with pointers it receives
+        std::vector<BYTE> buffer(needed);
+        const BOOL complete = EnumServicesStatusExW(manager, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_ACTIVE,
+                                                    buffer.data(), needed, &needed, &count, &resume, nullptr);
+        const DWORD error = GetLastError();
+        const auto *services = reinterpret_cast<const ENUM_SERVICE_STATUS_PROCESSW *>(buffer.data());
+        for (DWORD i = 0; i < count; ++i) {
+            const QString name = QString::fromWCharArray(services[i].lpServiceName);
+            if (name.startsWith(prefix, Qt::CaseInsensitive)) {
+                running.append(name.mid(prefix.size()));
+            }
+        }
+        if (complete || (error != ERROR_MORE_DATA)) {
+            break;
+        }
+    }
+    (void) CloseServiceHandle(manager);
+
+    int stopped = 0;
+    for (const QString &tunnel : std::as_const(running)) {
+        if (inUse.contains(tunnel, Qt::CaseInsensitive)) {
+            continue;
+        }
+        // Opening for stop already fails for a tunnel the interactive user may not stop: not ours
+        const SC_HANDLE service = openService(tunnel, SERVICE_QUERY_CONFIG | SERVICE_STOP);
+        if (!service) {
+            continue;
+        }
+        DWORD size = 0;
+        (void) QueryServiceConfigW(service, nullptr, 0, &size);
+        std::vector<BYTE> config(size);
+        auto *settings = reinterpret_cast<LPQUERY_SERVICE_CONFIGW>(config.data());
+        const bool ours = (size > 0) && QueryServiceConfigW(service, settings, size, &size) &&
+                          QString::fromWCharArray(settings->lpBinaryPathName)
+                              .contains(QLatin1String("\\NX-Rover\\tunnels\\"), Qt::CaseInsensitive);
+        SERVICE_STATUS status = {};
+        if (ours && ControlService(service, SERVICE_CONTROL_STOP, &status)) {
+            qCInfo(WireGuardTunnelLog) << "Closed the stuck tunnel" << tunnel;
+            stopped++;
+        }
+        (void) CloseServiceHandle(service);
+    }
+    return stopped;
+#else
+    return 0;
 #endif
 }
 

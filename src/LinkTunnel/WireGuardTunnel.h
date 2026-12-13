@@ -138,6 +138,13 @@ public:
     static QString start(const QString &tunnelName);
     static void stop(const QString &tunnelName);
 
+    /// Stops the tunnels this application registered that run in Windows while no connected link and no admin
+    /// watch uses them: left by a crash or by a link that hung. A switched-on link starts its own again when it
+    /// reconnects. Tunnels of other applications (WireGuard's own) are not touched: ours are the ones whose
+    /// configuration lies in ProgramData\NX-Rover\tunnels and that the interactive user may stop.
+    /// @return how many were stopped
+    Q_INVOKABLE static int closeStuckTunnels();
+
 signals:
     void profilesChanged();
 

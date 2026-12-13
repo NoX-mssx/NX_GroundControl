@@ -402,6 +402,15 @@ Item {
                     id:         linkPopupLayout
                     spacing:    ScreenTools.defaultFontPixelHeight / 2
 
+                    /// What the stuck-tunnel button did, for a few seconds
+                    property string _tunnelsNote: ""
+
+                    Timer {
+                        id:             tunnelsNoteTimer
+                        interval:       5000
+                        onTriggered:    linkPopupLayout._tunnelsNote = ""
+                    }
+
                     property var _linkConfig: {
                         let configs = QGroundControl.linkManager.linkConfigurations
                         for (let i = 0; i < configs.count; i++) {
@@ -504,6 +513,35 @@ Item {
                                         QGroundControl.linkManager.createConnectedLink(object)
                                     }
                                     mainWindow.closeIndicatorDrawer()
+                                }
+                            }
+                        }
+
+                        // Tunnels left running in Windows by a crash or a hung link; those in use stay up
+                        RowLayout {
+                            Layout.fillWidth:   true
+                            Layout.topMargin:   ScreenTools.defaultFontPixelHeight / 2
+                            visible:            WireGuardTunnel.available
+
+                            QGCLabel {
+                                Layout.fillWidth:       true
+                                horizontalAlignment:    Text.AlignRight
+                                text:                   linkPopupLayout._tunnelsNote
+                                font.pointSize:         ScreenTools.smallFontPointSize
+                                color:                  qgcPal.colorGrey
+                            }
+                            QGCButton {
+                                Layout.alignment:   Qt.AlignRight
+                                text:               qsTr("Close stuck tunnels")
+                                pointSize:          ScreenTools.smallFontPointSize
+                                heightFactor:       0.3
+                                backgroundColor:    qgcPal.colorRed
+                                textColor:          "white"
+                                onClicked: {
+                                    const closed = WireGuardTunnel.closeStuckTunnels()
+                                    linkPopupLayout._tunnelsNote = closed > 0 ? qsTr("Tunnels closed: %1").arg(closed)
+                                                                              : qsTr("No stuck tunnels")
+                                    tunnelsNoteTimer.restart()
                                 }
                             }
                         }

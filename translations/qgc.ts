@@ -8183,6 +8183,21 @@ VTOL</source>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+      <location filename="../src/Toolbar/FlyViewToolBar.qml" line="1" />
+      <source>Close stuck tunnels</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Toolbar/FlyViewToolBar.qml" line="1" />
+      <source>Tunnels closed: %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Toolbar/FlyViewToolBar.qml" line="1" />
+      <source>No stuck tunnels</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>FlyViewTopRightPanel</name>
