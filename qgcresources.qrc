@@ -22,6 +22,7 @@
         <file alias="Satellite.svg">resources/Satellite.svg</file>
         <file alias="nx/Camera.svg">resources/nx/Camera.svg</file>
         <file alias="nx/ChevronDown.svg">resources/nx/ChevronDown.svg</file>
+        <file alias="nx/Copy.svg">resources/nx/Copy.svg</file>
         <file alias="nx/Disconnect.svg">resources/nx/Disconnect.svg</file>
         <file alias="nx/Folder.svg">resources/nx/Folder.svg</file>
         <file alias="nx/Gear.svg">resources/nx/Gear.svg</file>

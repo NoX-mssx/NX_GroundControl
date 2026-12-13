@@ -51,7 +51,9 @@ void RoomTablePdfTest::_periodTest()
 
 void RoomTablePdfTest::_htmlTest()
 {
-    const QVariantList rows{row(QStringLiteral("a"), QStringLiteral("2026-11-30"), QStringLiteral("<b>NRK & 7</b>"))};
+    QVariantMap withCallsign = row(QStringLiteral("a"), QStringLiteral("2026-11-30"), QStringLiteral("<b>NRK & 7</b>"));
+    withCallsign.insert(QStringLiteral("callsign"), QStringLiteral("Fox-7"));
+    const QVariantList rows{withCallsign};
     const QString html = RoomTablePdf::html(rows, QStringLiteral("Room 1"), QDate(2026, 11, 1), QDate(2026, 11, 30),
                                             QDateTime(QDate(2026, 12, 1), QTime(15, 0)));
     QVERIFY(html.contains(QStringLiteral("&lt;b&gt;NRK &amp; 7&lt;/b&gt;")));
@@ -59,6 +61,8 @@ void RoomTablePdfTest::_htmlTest()
     QVERIFY(html.contains(QStringLiteral("01.11.2026")));
     QVERIFY(html.contains(QStringLiteral("Room 1")));
     QVERIFY(html.contains(QStringLiteral("<thead>")));
+    QVERIFY(html.contains(QStringLiteral(">Callsign</th>")));
+    QVERIFY(html.contains(QStringLiteral("<td>Fox-7</td>")));
 }
 
 void RoomTablePdfTest::_writeTest()

@@ -91,8 +91,8 @@ class RoomManager : public QObject
     ///       reportedAt, pendingAt, appliedAt (seconds since 1970) }
     Q_PROPERTY(QVariantMap  memberVideo     READ memberVideo        NOTIFY memberVideoChanged)
     /// Table of the current room's vehicles, kept on the hub:
-    ///     { supported (the hub has tables), loaded, canView, canEdit,
-    ///       rows: [{ rowId, date, droneName, droneNumber, starlinkNumber, starlinkActivated, notes, tag,
+    ///     { supported (the hub has tables), loaded, canView, canEdit, fields (the row fields the hub keeps),
+    ///       rows: [{ rowId, date, droneName, droneNumber, callsign, starlinkNumber, starlinkActivated, notes, tag,
     ///                updatedAt (seconds since 1970), updatedBy }] }
     /// Dates are "yyyy-MM-dd" or empty; tag is "garage", "working", "broken", "retired" or empty.
     Q_PROPERTY(QVariantMap  table           READ table              NOTIFY tableChanged)

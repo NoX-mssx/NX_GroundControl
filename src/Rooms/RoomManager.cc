@@ -1482,6 +1482,7 @@ const QList<QPair<QString, QString>> &tableFields()
         {QStringLiteral("date"), QStringLiteral("date")},
         {QStringLiteral("droneName"), QStringLiteral("drone_name")},
         {QStringLiteral("droneNumber"), QStringLiteral("drone_number")},
+        {QStringLiteral("callsign"), QStringLiteral("callsign")},
         {QStringLiteral("starlinkNumber"), QStringLiteral("starlink_number")},
         {QStringLiteral("starlinkActivated"), QStringLiteral("starlink_activated")},
         {QStringLiteral("notes"), QStringLiteral("notes")},
@@ -1501,6 +1502,15 @@ void RoomManager::_setTable(int status, const QJsonObject &reply)
         table[QStringLiteral("loaded")] = true;
         table[QStringLiteral("canView")] = reply.value(QLatin1String("can_view")).toBool(true);
         table[QStringLiteral("canEdit")] = reply.value(QLatin1String("can_edit")).toBool();
+        // The fields the hub keeps; a hub from before the callsign does not list them
+        const QJsonArray hubFields = reply.value(QLatin1String("fields")).toArray();
+        QStringList fields;
+        for (const auto &[name, hubName] : tableFields()) {
+            if (hubFields.isEmpty() ? (name != QLatin1String("callsign")) : hubFields.contains(hubName)) {
+                fields.append(name);
+            }
+        }
+        table[QStringLiteral("fields")] = fields;
         QVariantList rows;
         for (const QJsonValue &value : reply.value(QLatin1String("rows")).toArray()) {
             const QJsonObject row = value.toObject();

@@ -6,11 +6,12 @@ import QtQuick.Layouts
 import QGroundControl
 import QGroundControl.Controls
 
-/// Table of the current room's vehicles, kept on the room server: date, drone name and number, Starlink number and
-/// activation date, notes, and a tag (garage, working, broken, written off). The admin may always edit it and opens
+/// Table of the current room's vehicles, kept on the room server: date, drone name, number and callsign, Starlink
+/// number and activation date, notes, and a tag (garage, working, broken, written off). The admin may always edit it and opens
 /// it to operators in Access, for viewing or for editing. A cell is saved a second after typing stops, on Enter and
 /// when it loses focus. Columns are resized by dragging the edge of their title; a double click gives the usual width.
-/// Rows go by date, oldest first. With no tag picked in the filter the rows without a tag are shown, where new rows go.
+/// Rows go by date, newest first. With no tag picked in the filter the rows without a tag are shown, where new rows go.
+/// The drone and Starlink numbers have a copy button.
 Item {
     id: root
 
@@ -30,14 +31,17 @@ Item {
     ]
 
     // Columns before the tag, usual widths in character widths. Until its width is set, notes take the room left.
-    readonly property var _columns: [
-        { key: "date",              title: qsTr("Date"),               chars: 12, date: true },
-        { key: "droneName",         title: qsTr("Drone"),              chars: 18, date: false },
-        { key: "droneNumber",       title: qsTr("Drone No."),          chars: 10, date: false },
-        { key: "starlinkNumber",    title: qsTr("Starlink No."),       chars: 17, date: false },
-        { key: "starlinkActivated", title: qsTr("Starlink activated"), chars: 14, date: true },
-        { key: "notes",             title: qsTr("Notes"),              chars: 0,  date: false }
+    readonly property var _allColumns: [
+        { key: "date",              title: qsTr("Date"),               chars: 12, date: true,  copy: false },
+        { key: "droneName",         title: qsTr("Drone"),              chars: 18, date: false, copy: false },
+        { key: "droneNumber",       title: qsTr("Drone No."),          chars: 13, date: false, copy: true },
+        { key: "callsign",          title: qsTr("Callsign"),           chars: 14, date: false, copy: false },
+        { key: "starlinkNumber",    title: qsTr("Starlink No."),       chars: 20, date: false, copy: true },
+        { key: "starlinkActivated", title: qsTr("Starlink activated"), chars: 14, date: true,  copy: false },
+        { key: "notes",             title: qsTr("Notes"),              chars: 0,  date: false, copy: false }
     ]
+    // Only what the room server keeps: one from before the callsign would not save it
+    readonly property var _columns: _allColumns.filter(column => !_table.fields || _table.fields.indexOf(column.key) >= 0)
     readonly property real _tagChars:       15
     readonly property real _deleteWidth:    _lh * 1.8
     readonly property real _notesMinWidth:  _cw * 24
@@ -352,18 +356,27 @@ Item {
         }
     }
 
-    /// The hub's rows by date, oldest first; rows without a date last, and the hub's order among equal dates
+    /// The hub's rows by date, newest first; among equal dates the one added later first (the hub keeps them in the
+    /// order they were added), and rows without a date last
     function _sortedRows() {
         const rows = (_table.rows || []).slice()
-        const keys = {}
+        const dates = {}
+        const order = {}
         for (let i = 0; i < rows.length; i++) {
             const row = rows[i]
-            const date = row.rowId === _editingRow ? _editingDate : (row.date || "")
-            // "~" comes after every digit; the position keeps the hub's order
-            keys[row.rowId] = (date === "" ? "~" : date) + String(i).padStart(6, "0")
+            dates[row.rowId] = row.rowId === _editingRow ? _editingDate : (row.date || "")
+            order[row.rowId] = i
         }
         rows.sort(function (a, b) {
-            return keys[a.rowId] === keys[b.rowId] ? 0 : (keys[a.rowId] < keys[b.rowId] ? -1 : 1)
+            const dateA = dates[a.rowId]
+            const dateB = dates[b.rowId]
+            if ((dateA === "") !== (dateB === "")) {
+                return dateA === "" ? 1 : -1
+            }
+            if (dateA !== dateB) {
+                return dateA > dateB ? -1 : 1
+            }
+            return order[b.rowId] - order[a.rowId]
         })
         return rows
     }
@@ -481,15 +494,20 @@ Item {
     }
 
     // A cell: text that turns into an input on click when the table may be edited. Dates are shown as dd.mm.yyyy
-    // and kept as yyyy-mm-dd; a date that cannot be read puts the old value back.
+    // and kept as yyyy-mm-dd; a date that cannot be read puts the old value back. A copyable cell has a button at
+    // its right that puts its value on the clipboard, and shows a tick for a moment.
     component TableCell: Item {
         id: cell
 
         property string value
         property bool   editable
         property bool   isDate
+        property bool   copyable
         property color  textColor
         property color  focusColor
+        property color  copiedColor
+
+        readonly property real _copyWidth: copyable ? root._lh * 1.5 : 0
         signal committed(string newValue)
         signal editing(bool active)
 
@@ -525,6 +543,7 @@ Item {
 
         QGCLabel {
             anchors.fill:       parent
+            anchors.rightMargin: cell._copyWidth
             leftPadding:        ScreenTools.defaultFontPixelWidth * 0.8
             rightPadding:       ScreenTools.defaultFontPixelWidth * 0.4
             verticalAlignment:  Text.AlignVCenter
@@ -538,6 +557,7 @@ Item {
             id:                 field
             anchors.fill:       parent
             anchors.margins:    2
+            anchors.rightMargin: 2 + cell._copyWidth
             visible:            cell.editable
             text:               cell.display(cell.value)
             placeholderText:    cell.isDate && activeFocus ? qsTr("dd.mm.yyyy") : ""
@@ -584,6 +604,36 @@ Item {
                 saveTimer.stop()
                 text = cell.display(cell.value)
                 focus = false
+            }
+        }
+
+        Item {
+            anchors.right:  parent.right
+            width:          cell._copyWidth
+            height:         parent.height
+            visible:        cell.copyable && cell.value !== ""
+
+            QGCColoredImage {
+                anchors.centerIn:   parent
+                width:              root._lh * 0.9
+                height:             width
+                sourceSize.height:  height
+                source:             copiedTimer.running ? "/qmlimages/checkbox-check.svg" : "/res/nx/Copy.svg"
+                color:              copiedTimer.running ? cell.copiedColor : (copyMouse.containsMouse ? cell.textColor : qgcPal.colorGrey)
+            }
+            MouseArea {
+                id:             copyMouse
+                anchors.fill:   parent
+                hoverEnabled:   true
+                cursorShape:    Qt.PointingHandCursor
+                onClicked: {
+                    QGroundControl.copyToClipboard(cell.value)
+                    copiedTimer.restart()
+                }
+            }
+            Timer {
+                id:         copiedTimer
+                interval:   1500
             }
         }
 
@@ -802,8 +852,10 @@ Item {
                                             value:      rowItem.model[modelData.key] ?? ""
                                             editable:   root._canEdit
                                             isDate:     modelData.date
+                                            copyable:   modelData.copy
                                             textColor:  qgcPal.text
                                             focusColor: qgcPal.buttonHighlight
+                                            copiedColor: qgcPal.colorGreen
                                             onEditing: (active) => root._setEditing(rowItem.model.rowId, active)
                                             onCommitted: (newValue) => {
                                                 const values = {}

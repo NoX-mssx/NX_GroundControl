@@ -27163,6 +27163,11 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>Could not write the file: %1</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/AppSettings/RoomTableSettings.qml" line="1" />
+      <source>Callsign</source>
+      <translation type="unfinished" />
+    </message>
   </context>
   <context>
     <name>RcStreamIndicator</name>

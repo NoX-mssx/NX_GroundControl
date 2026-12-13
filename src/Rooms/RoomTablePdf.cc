@@ -31,11 +31,12 @@ struct Column
 // As on the page, with the tag last; widths share the page width
 constexpr Column kColumns[] = {
     {"date", QT_TRANSLATE_NOOP("RoomTableSettings", "Date"), 9, true},
-    {"droneName", QT_TRANSLATE_NOOP("RoomTableSettings", "Drone"), 14, false},
+    {"droneName", QT_TRANSLATE_NOOP("RoomTableSettings", "Drone"), 13, false},
     {"droneNumber", QT_TRANSLATE_NOOP("RoomTableSettings", "Drone No."), 8, false},
+    {"callsign", QT_TRANSLATE_NOOP("RoomTableSettings", "Callsign"), 10, false},
     {"starlinkNumber", QT_TRANSLATE_NOOP("RoomTableSettings", "Starlink No."), 14, false},
     {"starlinkActivated", QT_TRANSLATE_NOOP("RoomTableSettings", "Starlink activated"), 10, true},
-    {"notes", QT_TRANSLATE_NOOP("RoomTableSettings", "Notes"), 33, false},
+    {"notes", QT_TRANSLATE_NOOP("RoomTableSettings", "Notes"), 24, false},
     {"tag", QT_TRANSLATE_NOOP("RoomTableSettings", "Tag"), 12, false},
 };
 
