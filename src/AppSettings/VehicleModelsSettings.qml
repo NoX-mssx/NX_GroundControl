@@ -25,13 +25,19 @@ Rectangle {
 
     function _blankModel() {
         return { name: "", cameras: [], buttons: [], motorTelemetry: _blankMotorTelemetry(), battery: _blankBattery(),
-                 rcControl: _blankRcControl(), panel: { rows: [] } }
+                 rcControl: _blankRcControl(), panel: { rows: [], effects: [] } }
     }
 
     // A row of the panel on the main screen: a timer counting down from seconds, a stopwatch or a text, started
     // and stopped by a model button (index into buttons, -1: none)
     function _blankPanelRow() {
         return { title: "", type: "timer", seconds: 60, text: "", button: -1 }
+    }
+
+    // An animation around the panel's frame while a model button is on
+    readonly property var _effectKinds: [ "glowWhite", "glowRed", "fire" ]
+    function _blankPanelEffect() {
+        return { kind: "glowWhite", button: _edit.buttons.length > 0 ? 0 : -1 }
     }
 
     /// Seconds as m:ss, or h:mm:ss from an hour
@@ -52,9 +58,9 @@ Rectangle {
         return parts.reduce((total, part) => total * 60 + parseInt(part), 0)
     }
 
-    // A deleted button: rows bound to it lose the binding, rows bound to later buttons follow their button
+    // A deleted button: rows and animations bound to it lose the binding, those bound to later buttons follow theirs
     function _buttonRemoved(index) {
-        for (const row of (_edit.panel ? _edit.panel.rows : [])) {
+        for (const row of (_edit.panel ? _edit.panel.rows.concat(_edit.panel.effects || []) : [])) {
             if (row.button === index) {
                 row.button = -1
             } else if (row.button > index) {
@@ -109,7 +115,7 @@ Rectangle {
             copy.motorTelemetry = Object.assign(_blankMotorTelemetry(), copy.motorTelemetry || {})
             copy.battery = Object.assign(_blankBattery(), copy.battery || {})
             copy.rcControl = Object.assign(_blankRcControl(), copy.rcControl || {})
-            copy.panel = { rows: (copy.panel && copy.panel.rows) || [] }
+            copy.panel = { rows: (copy.panel && copy.panel.rows) || [], effects: (copy.panel && copy.panel.effects) || [] }
             _edit = copy
         } else {
             _originalName = ""
@@ -1233,9 +1239,75 @@ Rectangle {
                         text: qsTr("+ Row")
                         onClicked: {
                             if (!root._edit.panel) {
-                                root._edit.panel = { rows: [] }
+                                root._edit.panel = { rows: [], effects: [] }
                             }
                             root._edit.panel.rows.push(root._blankPanelRow())
+                            root._refresh()
+                        }
+                    }
+
+                    // Animations around the panel's frame, each while its button is on
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        Layout.topMargin:   _margins * 0.5
+                        text:               qsTr("Frame animations")
+                        font.weight:        Font.Bold
+                    }
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        text:               qsTr("Play around the panel while their button is on; with several on, the one switched on last.")
+                        wrapMode:           Text.WordWrap
+                        color:              qgcPal.colorGrey
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                    }
+
+                    Repeater {
+                        model: root._edit.panel ? (root._edit.panel.effects || []) : []
+
+                        RowLayout {
+                            id:                 effectRow
+                            Layout.fillWidth:   true
+                            spacing:            ScreenTools.defaultFontPixelWidth
+
+                            required property var modelData
+                            required property int index
+
+                            property var effect: root._edit.panel.effects[index]
+
+                            QGCComboBox {
+                                Layout.fillWidth:   true
+                                model:              [ qsTr("White glow"), qsTr("Red glow"), qsTr("Flame") ]
+                                currentIndex:       Math.max(0, root._effectKinds.indexOf(effectRow.modelData.kind))
+                                onActivated:        (kindIndex) => effectRow.effect.kind = root._effectKinds[kindIndex]
+                            }
+
+                            QGCComboBox {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 18
+                                model:                  panelGroup._buttonNames
+                                currentIndex:           (effectRow.modelData.button ?? -1) + 1
+                                onActivated:            (buttonIndex) => effectRow.effect.button = buttonIndex - 1
+                            }
+
+                            QGCButton {
+                                text:       "✕"
+                                onClicked: {
+                                    root._edit.panel.effects.splice(effectRow.index, 1)
+                                    root._refresh()
+                                }
+                            }
+                        }
+                    }
+
+                    QGCButton {
+                        text: qsTr("+ Animation")
+                        onClicked: {
+                            if (!root._edit.panel) {
+                                root._edit.panel = { rows: [], effects: [] }
+                            }
+                            if (!root._edit.panel.effects) {
+                                root._edit.panel.effects = []
+                            }
+                            root._edit.panel.effects.push(root._blankPanelEffect())
                             root._refresh()
                         }
                     }

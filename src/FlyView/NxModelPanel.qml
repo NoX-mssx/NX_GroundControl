@@ -9,8 +9,9 @@ import QGroundControl.Controls
 /// stopwatch or a text. A row bound to a model button starts when the button is switched on and stops when it is
 /// switched off (a timer goes back to its time, a stopwatch keeps showing how long it ran until the next start);
 /// a row without a button has its own start/stop. A timer at zero blinks red; a text row lights up while its
-/// button is on. Like the camera windows it is dragged by its title while unlocked; place, lock and collapse
-/// are remembered.
+/// button is on. The model's frame animations (NxFrameEffect) play around the panel while their button is on, the
+/// one switched on last when several are. Like the camera windows it is dragged by its title while unlocked;
+/// place, lock and collapse are remembered.
 Rectangle {
     id: root
 
@@ -22,6 +23,8 @@ Rectangle {
 
     readonly property var  _model:      VehicleModelManager.activeModel
     readonly property var  _rows:       (_model.panel && _model.panel.rows) ? _model.panel.rows : []
+    /// [{ kind: "glowWhite" | "glowRed" | "fire", button }]
+    readonly property var  _effects:    (_model.panel && _model.panel.effects) ? _model.panel.effects : []
     readonly property var  _buttons:    _model.buttons || []
     readonly property real _titleHeight: ScreenTools.defaultFontPixelHeight * 1.6
     readonly property real _rowHeight:  ScreenTools.defaultFontPixelHeight * 1.8
@@ -31,13 +34,17 @@ Rectangle {
     property var  _states:  []
     property real _now:     Date.now()
     property bool _blinkOn: false
+    /// Per frame animation: when its button was switched on, 0 while it is off
+    property var    _effectSince:   []
+    /// The frame animation playing, "" for none
+    property string _effectKind:    ""
 
     width:          ScreenTools.defaultFontPixelWidth * 30
     height:         panelState.collapsed ? _titleHeight : _titleHeight + rowsColumn.height + _padding
     radius:         ScreenTools.defaultFontPixelHeight * 0.6
     color:          glassColor
     border.color:   glassBorder
-    visible:        _rows.length > 0 && QGroundControl.settingsManager.videoSettings.showModelPanel.rawValue
+    visible:        (_rows.length > 0 || _effects.length > 0) && QGroundControl.settingsManager.videoSettings.showModelPanel.rawValue
 
     QGCPalette { id: qgcPal; colorGroupEnabled: true }
 
@@ -83,7 +90,7 @@ Rectangle {
         return true
     }
 
-    /// Rows with a button follow it
+    /// Rows with a button follow it, and so do the frame animations
     function _sync() {
         const states = _states.slice()
         let changed = false
@@ -95,6 +102,18 @@ Rectangle {
         if (changed) {
             _states = states
         }
+
+        const since = []
+        let latest = -1
+        for (let i = 0; i < _effects.length; i++) {
+            const on = (_effects[i].button ?? -1) >= 0 && _buttonOn(_effects[i].button)
+            since.push(on ? (_effectSince[i] || Date.now()) : 0)
+            if (on && (latest < 0 || since[i] >= since[latest])) {
+                latest = i
+            }
+        }
+        _effectSince = since
+        _effectKind = latest >= 0 ? (_effects[latest].kind || "") : ""
     }
 
     /// Start/stop of a row without a button
@@ -127,6 +146,7 @@ Rectangle {
         // Another model, or the same one edited: everything starts again from the buttons
         function onActiveModelChanged() {
             root._states = []
+            root._effectSince = []
             root._sync()
         }
     }
@@ -169,6 +189,13 @@ Rectangle {
                         })
         onTriggered:    root._blinkOn = !root._blinkOn
         onRunningChanged: root._blinkOn = running
+    }
+
+    // Around the frame, under the panel's content
+    NxFrameEffect {
+        z:      -1
+        kind:   root._effectKind
+        radius: root.radius
     }
 
     // Lock and collapse appear while the pointer is over the panel

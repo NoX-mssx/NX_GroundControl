@@ -24072,6 +24072,36 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Nothing found.</source>
       <translation>Нічого не знайдено.</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Frame animations</source>
+      <translation>Анімації рамки</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Play around the panel while their button is on; with several on, the one switched on last.</source>
+      <translation>Грають навколо панелі, поки увімкнена їхня кнопка; якщо увімкнено кілька — та, що увімкнена останньою.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>White glow</source>
+      <translation>Біле світіння</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Red glow</source>
+      <translation>Червоне світіння</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Flame</source>
+      <translation>Полум'я</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>+ Animation</source>
+      <translation>+ Анімація</translation>
+    </message>
   </context>
   <context>
     <name>VehicleRotationCal</name>
