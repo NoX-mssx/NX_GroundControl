@@ -10,7 +10,8 @@ import QGroundControl.Controls
 /// number and activation date, notes, and a tag (garage, working, broken, written off). The admin may always edit it and opens
 /// it to operators in Access, for viewing or for editing. A cell is saved a second after typing stops, on Enter and
 /// when it loses focus. Columns are resized by dragging the edge of their title; a double click gives the usual width.
-/// Rows go by date, newest first. With no tag picked in the filter the rows without a tag are shown, where new rows go.
+/// Rows go by date, newest first. The filter shows one tag at a time; with none picked, the rows without a tag, where
+/// new rows go.
 /// The drone and Starlink numbers have a copy button.
 Item {
     id: root
@@ -68,7 +69,7 @@ Item {
     readonly property var _filterChips: [ { key: "",    label: qsTr("No tag"), color: "#C9CDD3" } ].concat(_tags).concat(
                                         [ { key: "all", label: qsTr("All"),    color: "#FFFFFF" } ])
 
-    /// Tags shown; empty: the rows without a tag
+    /// The tag shown, alone ([key]); empty: the rows without a tag
     property var    _filter:        []
     property bool   _showAll:       false
     /// Row whose cell has the keyboard: its "changed by" tooltip stays hidden, and it keeps its place in the
@@ -153,14 +154,8 @@ Item {
             _showAll = key === "all"
             return
         }
-        const filter = _showAll ? [] : _filter.slice()
-        const at = filter.indexOf(key)
-        if (at >= 0) {
-            filter.splice(at, 1)
-        } else {
-            filter.push(key)
-        }
-        _filter = filter
+        // One tag at a time: a picked tag replaces the one shown
+        _filter = [ key ]
         _showAll = false
     }
 
@@ -978,7 +973,7 @@ Item {
                                 if (!root._showAll && root._filter.length === 0) {
                                     return qsTr("Every row has a tag. \"All\" shows them all.")
                                 }
-                                return qsTr("No rows with these tags.")
+                                return qsTr("No rows with this tag.")
                             }
                         }
                     }

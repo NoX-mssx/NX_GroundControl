@@ -27282,6 +27282,11 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>Callsign</source>
       <translation>Позывной</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/RoomTableSettings.qml" line="1" />
+      <source>No rows with this tag.</source>
+      <translation>Нет строк с этим тегом.</translation>
+    </message>
   </context>
   <context>
     <name>RcStreamIndicator</name>
