@@ -77,11 +77,15 @@ public:
     /// profile or its private key cannot be read here (saved on another computer).
     static QVariantMap sharedProfile(const QString &name, const QString &room);
 
-    /// Takes a tunnel another admin of room shared for the vehicle boardId into the room's profiles: the
-    /// profile @p currentName the vehicle's link uses now, or the one taken before for that vehicle, is updated;
-    /// otherwise one is added. @return the name of the profile, empty if the shared tunnel is not usable
-    static QString adoptSharedProfile(const QString &room, const QString &boardId, const QString &currentName,
+    /// Takes a tunnel another admin of room shared for the vehicle boardId into the room's profiles: its driving
+    /// tunnel, or with @p admin its admin tunnel. The profile @p currentName the vehicle's link uses for it now,
+    /// or the one taken before for that vehicle in that role, is updated; otherwise one is added.
+    /// @return the name of the profile, empty if the shared tunnel is not usable
+    static QString adoptSharedProfile(const QString &room, const QString &boardId, bool admin, const QString &currentName,
                                       const QVariantMap &shared);
+
+    /// @return whether room has a profile of that name (a link's tunnel found only in another room is missing)
+    static bool hasProfile(const QString &name, const QString &room);
 
     /// @return whether the profile was taken from the room for the vehicle boardId
     static bool isSharedFor(const QString &name, const QString &room, const QString &boardId);

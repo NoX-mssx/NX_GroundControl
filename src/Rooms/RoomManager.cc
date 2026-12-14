@@ -2291,7 +2291,8 @@ bool RoomManager::_adoptTunnels(LinkConfiguration *config, const QVariantMap &bu
     bool changed = false;
     const QVariantMap driving = tunnels.value(QStringLiteral("wireguard")).toMap();
     if (!driving.isEmpty()) {
-        const QString name = WireGuardTunnel::adoptSharedProfile(config->room(), boardId, config->wireGuardProfile(), driving);
+        const QString name =
+            WireGuardTunnel::adoptSharedProfile(config->room(), boardId, false, config->wireGuardProfile(), driving);
         if (!name.isEmpty() && (name != config->wireGuardProfile())) {
             config->setProperty("wireGuardProfile", name);
             changed = true;
@@ -2300,7 +2301,7 @@ bool RoomManager::_adoptTunnels(LinkConfiguration *config, const QVariantMap &bu
     const QVariantMap admin = tunnels.value(QStringLiteral("admin")).toMap();
     if (!admin.isEmpty()) {
         const QString name =
-            WireGuardTunnel::adoptSharedProfile(config->room(), boardId, config->adminWireGuardProfile(), admin);
+            WireGuardTunnel::adoptSharedProfile(config->room(), boardId, true, config->adminWireGuardProfile(), admin);
         if (!name.isEmpty() && (name != config->adminWireGuardProfile())) {
             config->setProperty("adminWireGuardProfile", name);
             changed = true;
@@ -2371,13 +2372,19 @@ void RoomManager::_syncAdminCopies(const QJsonArray &boards, const QJsonArray &d
             updated.append(name);
             taken.append(id);
         }
-        // The tunnels the admins share: with each new version, and once for a copy still connected through the
-        // hub (made before they were shared). Not otherwise, so an edit here waiting to be sent is not undone.
+        // The tunnels the admins share: with each new version, once for a copy still connected through the hub
+        // (made before they were shared), and for a tunnel the link names but this room does not have (lost to an
+        // older version, which let a vehicle's admin tunnel replace its driving one). Not otherwise, so an edit
+        // here waiting to be sent is not undone.
         LinkConfiguration *const current = _adminCopy(id);
         const QVariantMap shared = bundle.value(QStringLiteral("tunnels")).toMap();
+        const auto missing = [current](const QString &profile) {
+            return profile.isEmpty() ||
+                   (!profile.startsWith(QLatin1String(kRoomRefPrefix)) && !WireGuardTunnel::hasProfile(profile, current->room()));
+        };
         if (current && (taken.contains(id) || current->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix)) ||
-                        (current->wireGuardProfile().isEmpty() && shared.contains(QStringLiteral("wireguard"))) ||
-                        (current->adminWireGuardProfile().isEmpty() && shared.contains(QStringLiteral("admin"))))) {
+                        (missing(current->wireGuardProfile()) && shared.contains(QStringLiteral("wireguard"))) ||
+                        (missing(current->adminWireGuardProfile()) && shared.contains(QStringLiteral("admin"))))) {
             linksChanged |= _adoptTunnels(current, bundle);
         }
         copy[QStringLiteral("version")] = qMax(version, before.value(QStringLiteral("version")).toInt());

@@ -181,6 +181,8 @@ constexpr const char *kProfileNameKey = "name";
 constexpr const char *kProfileTunnelKey = "tunnel";
 /// Vehicle (room board id) a profile was taken from the room for
 constexpr const char *kSharedForKey = "sharedFor";
+/// "admin" for the vehicle's admin tunnel; none for its driving tunnel
+constexpr const char *kSharedRoleKey = "sharedRole";
 /// Name the profile has among the admins of the room, when it got another one here
 constexpr const char *kSharedNameKey = "sharedName";
 /// Changed since it was registered with Windows: registered again on the next connection
@@ -376,7 +378,12 @@ QVariantMap WireGuardTunnel::sharedProfile(const QString &name, const QString &r
     };
 }
 
-QString WireGuardTunnel::adoptSharedProfile(const QString &room, const QString &boardId, const QString &currentName,
+bool WireGuardTunnel::hasProfile(const QString &name, const QString &room)
+{
+    return _profileIndex(name, room) >= 0;
+}
+
+QString WireGuardTunnel::adoptSharedProfile(const QString &room, const QString &boardId, bool admin, const QString &currentName,
                                             const QVariantMap &shared)
 {
     const QString name = shared.value(QStringLiteral("name")).toString().trimmed();
@@ -386,13 +393,16 @@ QString WireGuardTunnel::adoptSharedProfile(const QString &room, const QString &
     }
 
     QVariantList &profiles = _profiles();
-    // The vehicle's own profile: the one its link uses, or the one taken for it before
+    // The vehicle's own profile: the one its link uses, or the one taken for it before in the same role. Without
+    // the role a vehicle's admin tunnel took the place of its driving tunnel, taken just before for the same vehicle.
+    const QString role = admin ? QStringLiteral("admin") : QString();
     int index = -1;
     for (int i = 0; (i < profiles.count()) && (index < 0); i++) {
         const QVariantMap profile = profiles.at(i).toMap();
         if ((profile.value(QLatin1String(RoomScope::kRoomKey)).toString() == room) &&
             ((profile.value(QLatin1String(kProfileNameKey)).toString() == currentName) ||
-             (profile.value(QLatin1String(kSharedForKey)).toString() == boardId))) {
+             ((profile.value(QLatin1String(kSharedForKey)).toString() == boardId) &&
+              (profile.value(QLatin1String(kSharedRoleKey)).toString() == role)))) {
             index = i;
         }
     }
@@ -425,6 +435,13 @@ QString WireGuardTunnel::adoptSharedProfile(const QString &room, const QString &
         stored[QLatin1String(kSharedNameKey)] = name;
     } else {
         (void) stored.remove(QLatin1String(kSharedNameKey));
+    }
+    if (stored.contains(QLatin1String(kSharedForKey)) || (index < 0)) {
+        if (admin) {
+            stored[QLatin1String(kSharedRoleKey)] = role;
+        } else {
+            (void) stored.remove(QLatin1String(kSharedRoleKey));
+        }
     }
     if (index < 0) {
         stored[QLatin1String(kSharedForKey)] = boardId;
@@ -551,6 +568,9 @@ QString WireGuardTunnel::saveProfile(const QString &originalName, const QVariant
         const QVariantMap original = _profiles().at(originalIndex).toMap();
         if (original.contains(QLatin1String(kSharedForKey))) {
             stored[QLatin1String(kSharedForKey)] = original.value(QLatin1String(kSharedForKey));
+        }
+        if (original.contains(QLatin1String(kSharedRoleKey))) {
+            stored[QLatin1String(kSharedRoleKey)] = original.value(QLatin1String(kSharedRoleKey));
         }
         if ((name == originalName) && original.contains(QLatin1String(kSharedNameKey))) {
             stored[QLatin1String(kSharedNameKey)] = original.value(QLatin1String(kSharedNameKey));
