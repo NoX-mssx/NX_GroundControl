@@ -12,7 +12,8 @@ import QGroundControl.Controls
 /// when it loses focus. Columns are resized by dragging the edge of their title; a double click gives the usual width.
 /// Rows go by date, newest first. The filter shows one tag at a time; with none picked, the rows without a tag, where
 /// new rows go.
-/// The drone and Starlink numbers have a copy button.
+/// The drone and Starlink numbers have a copy button. Notes have a button that opens them in a small editor window,
+/// where Enter starts a new line and what is typed is saved by itself; a note of several lines is edited there only.
 Item {
     id: root
 
@@ -33,13 +34,13 @@ Item {
 
     // Columns before the tag, usual widths in character widths. Until its width is set, notes take the room left.
     readonly property var _allColumns: [
-        { key: "date",              title: qsTr("Date"),               chars: 12, date: true,  copy: false },
-        { key: "droneName",         title: qsTr("Drone"),              chars: 18, date: false, copy: false },
-        { key: "droneNumber",       title: qsTr("Drone No."),          chars: 13, date: false, copy: true },
-        { key: "callsign",          title: qsTr("Callsign"),           chars: 14, date: false, copy: false },
-        { key: "starlinkNumber",    title: qsTr("Starlink No."),       chars: 20, date: false, copy: true },
-        { key: "starlinkActivated", title: qsTr("Starlink activated"), chars: 14, date: true,  copy: false },
-        { key: "notes",             title: qsTr("Notes"),              chars: 0,  date: false, copy: false }
+        { key: "date",              title: qsTr("Date"),               chars: 12, date: true,  copy: false, lines: false },
+        { key: "droneName",         title: qsTr("Drone"),              chars: 18, date: false, copy: false, lines: false },
+        { key: "droneNumber",       title: qsTr("Drone No."),          chars: 13, date: false, copy: true,  lines: false },
+        { key: "callsign",          title: qsTr("Callsign"),           chars: 14, date: false, copy: false, lines: false },
+        { key: "starlinkNumber",    title: qsTr("Starlink No."),       chars: 20, date: false, copy: true,  lines: false },
+        { key: "starlinkActivated", title: qsTr("Starlink activated"), chars: 14, date: true,  copy: false, lines: false },
+        { key: "notes",             title: qsTr("Notes"),              chars: 0,  date: false, copy: false, lines: true }
     ]
     // Only what the room server keeps: one from before the callsign would not save it
     readonly property var _columns: _allColumns.filter(column => !_table.fields || _table.fields.indexOf(column.key) >= 0)
@@ -490,7 +491,8 @@ Item {
 
     // A cell: text that turns into an input on click when the table may be edited. Dates are shown as dd.mm.yyyy
     // and kept as yyyy-mm-dd; a date that cannot be read puts the old value back. A copyable cell has a button at
-    // its right that puts its value on the clipboard, and shows a tick for a moment.
+    // its right that puts its value on the clipboard, and shows a tick for a moment. A cell of several lines
+    // (notes) has a button that opens its editor window, the only place a text of more than one line is edited.
     component TableCell: Item {
         id: cell
 
@@ -498,18 +500,24 @@ Item {
         property bool   editable
         property bool   isDate
         property bool   copyable
+        property bool   multiline
         property color  textColor
         property color  focusColor
         property color  copiedColor
 
-        readonly property real _copyWidth: copyable ? root._lh * 1.5 : 0
+        readonly property real _copyWidth: (copyable || multiline) ? root._lh * 1.5 : 0
+        /// Typed in the cell: not a text of several lines, whose line breaks the single-line input would lose
+        readonly property bool _inline: editable && !(multiline && value.indexOf("\n") >= 0)
         signal committed(string newValue)
         signal editing(bool active)
+        signal openRequested()
 
         function edit() {
-            if (editable) {
+            if (_inline) {
                 field.forceActiveFocus()
                 field.selectAll()
+            } else if (multiline) {
+                openRequested()
             }
         }
 
@@ -528,6 +536,10 @@ Item {
         }
 
         function display(text) {
+            if (multiline) {
+                // One line in the cell; the window shows the rest
+                return text.replace(/\s*\n\s*/g, "  \u21B5  ")
+            }
             return isDate ? root._displayDate(text) : text
         }
 
@@ -542,10 +554,18 @@ Item {
             leftPadding:        ScreenTools.defaultFontPixelWidth * 0.8
             rightPadding:       ScreenTools.defaultFontPixelWidth * 0.4
             verticalAlignment:  Text.AlignVCenter
-            visible:            !cell.editable
+            visible:            !cell._inline
             text:               cell.display(cell.value)
             elide:              Text.ElideRight
             color:              cell.textColor
+
+            // A text of several lines opens in its window
+            MouseArea {
+                anchors.fill:   parent
+                enabled:        cell.multiline
+                cursorShape:    Qt.PointingHandCursor
+                onClicked:      cell.openRequested()
+            }
         }
 
         TextField {
@@ -553,7 +573,7 @@ Item {
             anchors.fill:       parent
             anchors.margins:    2
             anchors.rightMargin: 2 + cell._copyWidth
-            visible:            cell.editable
+            visible:            cell._inline
             text:               cell.display(cell.value)
             placeholderText:    cell.isDate && activeFocus ? qsTr("dd.mm.yyyy") : ""
             color:              cell.textColor
@@ -629,6 +649,30 @@ Item {
             Timer {
                 id:         copiedTimer
                 interval:   1500
+            }
+        }
+
+        // Opens the text in its editor window
+        Item {
+            anchors.right:  parent.right
+            width:          cell._copyWidth
+            height:         parent.height
+            visible:        cell.multiline
+
+            QGCColoredImage {
+                anchors.centerIn:   parent
+                width:              root._lh * 0.9
+                height:             width
+                sourceSize.height:  height
+                source:             "/res/nx/Notes.svg"
+                color:              openMouse.containsMouse ? cell.focusColor : qgcPal.colorGrey
+            }
+            MouseArea {
+                id:             openMouse
+                anchors.fill:   parent
+                hoverEnabled:   true
+                cursorShape:    Qt.PointingHandCursor
+                onClicked:      cell.openRequested()
             }
         }
 
@@ -848,10 +892,12 @@ Item {
                                             editable:   root._canEdit
                                             isDate:     modelData.date
                                             copyable:   modelData.copy
+                                            multiline:  modelData.lines
                                             textColor:  qgcPal.text
                                             focusColor: qgcPal.buttonHighlight
                                             copiedColor: qgcPal.colorGreen
                                             onEditing: (active) => root._setEditing(rowItem.model.rowId, active)
+                                            onOpenRequested: root._openNotes(rowItem.model.rowId, modelData.key)
                                             onCommitted: (newValue) => {
                                                 const values = {}
                                                 values[modelData.key] = newValue
@@ -998,6 +1044,151 @@ Item {
                     return qsTr("The admin has not opened the table to you.")
                 }
             }
+        }
+    }
+
+    // ---- Notes window: a few lines of room, Enter starts a new line, saved by itself while typing and on closing ----
+    readonly property int _notesLimit: 4000
+
+    function _openNotes(rowId, key) {
+        const row = (_table.rows || []).find(entry => entry.rowId === rowId)
+        if (!row) {
+            return
+        }
+        notesWindow.rowId = rowId
+        notesWindow.key = key
+        notesWindow.heading = [ row.droneName, row.droneNumber ].filter(part => part).join(" \u00B7 ")
+        notesArea.text = row[key] || ""
+        notesWindow.open()
+    }
+
+    Popup {
+        id:             notesWindow
+        parent:         root
+        width:          Math.min(root.width - _cw * 4, _cw * 64)
+        height:         Math.min(root.height - _lh * 2, _lh * 18)
+        x:              (root.width - width) / 2
+        y:              Math.max(_lh, (root.height - height) / 3)
+        modal:          true
+        dim:            false
+        padding:        _cw * 1.5
+        closePolicy:    Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        property string rowId
+        property string key
+        property string heading
+
+        /// Stores the text when it changed, as the cell would
+        function save() {
+            notesSaveTimer.stop()
+            if (!root._canEdit || rowId === "") {
+                return
+            }
+            const row = (root._table.rows || []).find(entry => entry.rowId === rowId)
+            const text = notesArea.text.trim()
+            if (row && text !== (row[key] || "")) {
+                const values = {}
+                values[key] = text
+                RoomManager.updateTableRow(rowId, values)
+            }
+        }
+
+        onOpened: {
+            notesArea.forceActiveFocus()
+            notesArea.cursorPosition = notesArea.length
+        }
+        onClosed: save()
+
+        background: Rectangle {
+            color:          qgcPal.window
+            radius:         _lh * 0.5
+            border.color:   qgcPal.buttonHighlight
+            border.width:   1
+        }
+
+        ColumnLayout {
+            anchors.fill:   parent
+            spacing:        _lh * 0.5
+
+            RowLayout {
+                Layout.fillWidth:   true
+
+                QGCLabel {
+                    Layout.fillWidth:   true
+                    text:               notesWindow.heading !== "" ? qsTr("Notes") + " \u2014 " + notesWindow.heading : qsTr("Notes")
+                    font.weight:        Font.Bold
+                    elide:              Text.ElideRight
+                }
+
+                // Closes the window; the text is saved already, or on closing
+                Rectangle {
+                    Layout.preferredWidth:  _lh * 1.6
+                    Layout.preferredHeight: _lh * 1.6
+                    radius:                 height / 2
+                    color:                  closeMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+
+                    QGCLabel {
+                        anchors.centerIn:   parent
+                        text:               "\u2715"
+                        color:              closeMouse.containsMouse ? qgcPal.text : qgcPal.colorGrey
+                    }
+                    MouseArea {
+                        id:             closeMouse
+                        anchors.fill:   parent
+                        hoverEnabled:   true
+                        cursorShape:    Qt.PointingHandCursor
+                        onClicked:      notesWindow.close()
+                    }
+                }
+            }
+
+            ScrollView {
+                Layout.fillWidth:   true
+                Layout.fillHeight:  true
+
+                TextArea {
+                    id:                 notesArea
+                    readOnly:           !root._canEdit
+                    wrapMode:           TextEdit.Wrap
+                    selectByMouse:      true
+                    color:              qgcPal.text
+                    font.pointSize:     ScreenTools.defaultFontPointSize
+                    font.family:        ScreenTools.normalFontFamily
+                    placeholderText:    root._canEdit ? qsTr("Type here. Enter starts a new line.") : ""
+                    placeholderTextColor: Qt.rgba(1, 1, 1, 0.25)
+
+                    background: Rectangle {
+                        radius:         _lh * 0.3
+                        color:          Qt.rgba(1, 1, 1, 0.05)
+                        border.width:   1
+                        border.color:   notesArea.activeFocus ? qgcPal.buttonHighlight : root._cardBorder
+                    }
+
+                    onTextChanged: {
+                        if (length > root._notesLimit) {
+                            remove(root._notesLimit, length)
+                        }
+                        if (activeFocus) {
+                            notesSaveTimer.restart()
+                        }
+                    }
+                }
+            }
+
+            QGCLabel {
+                Layout.fillWidth:       true
+                horizontalAlignment:    Text.AlignRight
+                text:                   root._canEdit ? qsTr("%1 of %2 characters, saved automatically").arg(notesArea.length).arg(root._notesLimit)
+                                                      : qsTr("Read only")
+                color:                  qgcPal.colorGrey
+                font.pointSize:         ScreenTools.smallFontPointSize
+            }
+        }
+
+        Timer {
+            id:             notesSaveTimer
+            interval:       800
+            onTriggered:    notesWindow.save()
         }
     }
 

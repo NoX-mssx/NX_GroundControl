@@ -27287,6 +27287,21 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>No rows with this tag.</source>
       <translation>Нет строк с этим тегом.</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/RoomTableSettings.qml" line="1" />
+      <source>Type here. Enter starts a new line.</source>
+      <translation>Пишите здесь. Enter — новая строка.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/RoomTableSettings.qml" line="1" />
+      <source>%1 of %2 characters, saved automatically</source>
+      <translation>%1 из %2 символов, сохраняется само</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/RoomTableSettings.qml" line="1" />
+      <source>Read only</source>
+      <translation>Только просмотр</translation>
+    </message>
   </context>
   <context>
     <name>RcStreamIndicator</name>

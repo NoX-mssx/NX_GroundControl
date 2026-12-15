@@ -85,7 +85,8 @@ QString cell(const QVariantMap& row, const Column& column)
         const QDate date = QDate::fromString(value, Qt::ISODate);
         return date.isValid() ? shownDate(date) : value.toHtmlEscaped();
     }
-    return value.toHtmlEscaped();
+    // Notes keep their lines
+    return value.toHtmlEscaped().replace(QLatin1Char('\n'), QLatin1String("<br>"));
 }
 
 }  // namespace
