@@ -24,7 +24,7 @@ Rectangle {
     property bool   _roomsOpen: false
     property string _info:      ""
     /// Tabs opened so far stay loaded, so switching tabs keeps unsaved edits
-    property var    _visitedTabs: [ true, false, false, false ]
+    property var    _visitedTabs: [ true, false, false, false, false ]
 
     function _roomIndex() {
         const rooms = RoomManager.rooms
@@ -474,6 +474,7 @@ Rectangle {
                 QGCTabButton { text: qsTr("Links") }
                 QGCTabButton { text: qsTr("Vehicle Models") }
                 QGCTabButton { text: qsTr("WireGuard") }
+                QGCTabButton { text: qsTr("Video templates") }
                 // The table belongs to a room, so it shows only when a room is chosen above
                 QGCTabButton { text: qsTr("Table"); visible: RoomManager.currentRole === "admin" }
             }
@@ -507,7 +508,14 @@ Rectangle {
                 Item {
                     Loader {
                         anchors.fill:   parent
-                        active:         root._visitedTabs[3] && RoomManager.currentRole === "admin"
+                        active:         root._visitedTabs[3]
+                        source:         "qrc:/qml/QGroundControl/AppSettings/VideoTemplatesSettings.qml"
+                    }
+                }
+                Item {
+                    Loader {
+                        anchors.fill:   parent
+                        active:         root._visitedTabs[4] && RoomManager.currentRole === "admin"
                         source:         "qrc:/qml/QGroundControl/AppSettings/RoomTableSettings.qml"
                     }
                 }

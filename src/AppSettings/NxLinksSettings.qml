@@ -175,6 +175,9 @@ Rectangle {
             if (editingConfig.vehicleModel !== "") {
                 VehicleModelManager.copyModelToRoom(editingConfig.vehicleModel, _room, _editRoom)
             }
+            if (editingConfig.videoTemplate !== "") {
+                VideoTemplates.copyToRoom(editingConfig.videoTemplate, _room, _editRoom)
+            }
             if (editingConfig.wireGuardProfile !== "") {
                 WireGuardTunnel.copyProfileToRoom(editingConfig.wireGuardProfile, _room, _editRoom)
             }
@@ -804,6 +807,15 @@ Rectangle {
                         // Index 0 is "None"; a model deleted since the link was saved also falls back to it.
                         Component.onCompleted: currentIndex = VehicleModelManager.modelNames.indexOf(root.editingConfig.vehicleModel) + 1
                         onActivated: (index) => root.editingConfig.vehicleModel = index > 0 ? VehicleModelManager.modelNames[index - 1] : ""
+                    }
+
+                    // Put into the video settings when the link connects (Video templates tab)
+                    LabelledComboBox {
+                        label:      qsTr("Video template")
+                        model:      [ qsTr("None") ].concat(VideoTemplates.names)
+                        // Index 0 is "None"; a template deleted since the link was saved also falls back to it.
+                        Component.onCompleted: currentIndex = VideoTemplates.names.indexOf(root.editingConfig.videoTemplate) + 1
+                        onActivated: (index) => root.editingConfig.videoTemplate = index > 0 ? VideoTemplates.names[index - 1] : ""
                     }
 
                     QGCLabel {

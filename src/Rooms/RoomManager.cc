@@ -11,6 +11,7 @@
 #include "RoomTablePdf.h"
 #include "RoomVideoSettings.h"
 #include "VehicleModelManager.h"
+#include "VideoTemplates.h"
 #include "WireGuardTunnel.h"
 
 #include <QtCore/QCoreApplication>
@@ -267,6 +268,14 @@ void RoomManager::_saveTunnels() const
     QSettings settings;
     settings.beginGroup(QLatin1String(kGroup));
     settings.setValue(QLatin1String(kTunnelsKey), jsonText(QJsonObject::fromVariantMap(_tunnels)));
+}
+
+QVariantMap RoomManager::videoTemplateForBoard(const QString &boardId)
+{
+    if (!s_instance) {
+        return QVariantMap();
+    }
+    return s_instance->_boardBundles.value(boardId).value(QStringLiteral("videoTemplate")).toMap().value(QStringLiteral("settings")).toMap();
 }
 
 QString RoomManager::tunnelForBoard(const QString &boardId)
@@ -1972,6 +1981,12 @@ QJsonObject RoomManager::_packBundle(LinkConfiguration *config, QString *error) 
         }
     }
 
+    // Its video template, for the operators and the other admins: { name, settings }
+    const QVariantMap videoTemplate = VideoTemplates::templateForLink(config->videoTemplate(), config->room());
+    if (!videoTemplate.isEmpty()) {
+        bundle[QStringLiteral("videoTemplate")] = QJsonObject::fromVariantMap(videoTemplate);
+    }
+
     const QVariantMap copy = _copies.value(config->roomBoardId()).toMap();
     const bool fromHub = config->wireGuardProfile().startsWith(QLatin1String(kRoomRefPrefix));
 
@@ -2234,6 +2249,8 @@ void fillLink(LinkConfiguration *config, const QVariantMap &bundle, const QStrin
         model = VehicleModelManager::instance()->adoptRoomModel(bundle.value(QStringLiteral("model")).toMap(), room);
     }
     config->setVehicleModel(model);
+    // And its video template among the room's templates, the same way
+    config->setVideoTemplate(VideoTemplates::adoptRoomTemplate(bundle.value(QStringLiteral("videoTemplate")).toMap(), room));
 }
 
 }  // namespace
@@ -2483,6 +2500,8 @@ LinkConfiguration *RoomManager::_createRoomLink(const QString &boardId, const QS
     const QString ref = QLatin1String(kRoomRefPrefix) + boardId;
     config->setHighLatency(link.value(QStringLiteral("highLatency")).toBool());
     config->setVehicleModel(bundle.value(QStringLiteral("model")).toMap().isEmpty() ? QString() : ref);
+    // Its video template stays with the vehicle as it came (videoTemplateForBoard)
+    config->setVideoTemplate(bundle.value(QStringLiteral("videoTemplate")).toMap().isEmpty() ? QString() : ref);
     config->setTunnelSettings(bundle.value(QStringLiteral("wireguard")).toMap().isEmpty() ? QString() : ref,
                               link.value(QStringLiteral("pingAddress")).toString(),
                               link.value(QStringLiteral("boardId")).toString(),

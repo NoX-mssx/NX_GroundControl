@@ -28,6 +28,8 @@ class LinkConfiguration : public QObject
     Q_PROPERTY(QString          settingsTitle   READ settingsTitle                          CONSTANT)
     Q_PROPERTY(bool             highLatency     READ isHighLatency  WRITE setHighLatency    NOTIFY highLatencyChanged)
     Q_PROPERTY(QString          vehicleModel    READ vehicleModel   WRITE setVehicleModel   NOTIFY vehicleModelChanged)
+    /// Video template (see VideoTemplates) put into the video settings when this link connects, empty for none
+    Q_PROPERTY(QString          videoTemplate   READ videoTemplate  WRITE setVideoTemplate  NOTIFY videoTemplateChanged)
     /// Name of the WireGuard tunnel profile (see WireGuardTunnel) started before this link connects and
     /// stopped when it disconnects, empty for none
     Q_PROPERTY(QString          wireGuardProfile    MEMBER _wireGuardProfile    NOTIFY tunnelSettingsChanged)
@@ -94,6 +96,10 @@ public:
     /// Name of the vehicle model (see VehicleModelManager) describing the vehicle behind this link, empty for none.
     QString vehicleModel() const { return _vehicleModel; }
     void setVehicleModel(const QString &vehicleModel);
+
+    /// Name of the video template (see VideoTemplates) of this link, empty for none
+    QString videoTemplate() const { return _videoTemplate; }
+    void setVideoTemplate(const QString &videoTemplate);
 
     QString wireGuardProfile() const { return _wireGuardProfile; }
     QString adminWireGuardProfile() const { return _adminWireGuardProfile; }
@@ -233,6 +239,7 @@ signals:
     void autoConnectChanged();
     void highLatencyChanged();
     void vehicleModelChanged();
+    void videoTemplateChanged();
     void tunnelSettingsChanged();
 
 protected:
@@ -245,6 +252,7 @@ private:
     bool _autoConnect = false; ///< This connection is started automatically at boot
     bool _highLatency = false;
     QString _vehicleModel;
+    QString _videoTemplate;
     QString _wireGuardProfile;
     QString _adminWireGuardProfile;
     QString _pingAddress;

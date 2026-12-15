@@ -9,6 +9,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         SubtitleWriter.h
         VideoManager.cc
         VideoManager.h
+        VideoTemplates.cc
+        VideoTemplates.h
         WebRtcVideoStatus.cc
         WebRtcVideoStatus.h
 )

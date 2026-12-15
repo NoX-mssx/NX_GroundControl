@@ -15036,6 +15036,11 @@ Do you wish to proceed?</source>
       <source>Folder</source>
       <translation>Папка</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Video template</source>
+      <translation>Відеошаблон</translation>
+    </message>
   </context>
   <context>
     <name>OfflineMapEditor</name>
@@ -24285,6 +24290,112 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
   </context>
   <context>
+    <name>VideoTemplates</name>
+    <message>
+      <location filename="../src/VideoManager/VideoTemplates.cc" line="1" />
+      <source>Enter a template name.</source>
+      <translation>Введіть назву шаблону.</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoTemplates.cc" line="1" />
+      <source>A template named &quot;%1&quot; already exists.</source>
+      <translation>Шаблон «%1» вже є.</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoTemplates.cc" line="1" />
+      <source>Could not write the video templates file.</source>
+      <translation>Не вдалося записати файл відеошаблонів.</translation>
+    </message>
+  </context>
+  <context>
+    <name>VideoTemplatesSettings</name>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Video template &quot;%1&quot; saved</source>
+      <translation>Відеошаблон «%1» збережено</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Video templates</source>
+      <translation>Відеошаблони</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>+ New</source>
+      <translation>+ Новий</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Pick a template for a link on the Links tab. Connecting the link puts the template into the video settings. What is changed while connected lasts until the link closes, then the template comes back.</source>
+      <translation>Шаблон обирається для лінка на вкладці «Лінки». Під час підключення лінка шаблон ставиться в налаштування відео. Що змінили під час підключення, діє до відключення лінка, потім повертається шаблон.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>No link uses it</source>
+      <translation>Не використовується жодним лінком</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>No templates yet. Set up the video on the Video page, then press + New: a template starts from it.</source>
+      <translation>Шаблонів поки немає. Налаштуйте відео на сторінці «Відео» і натисніть «+ Новий»: шаблон почнеться з цих налаштувань.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Template name</source>
+      <translation>Назва шаблону</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>For example: Starlink, LTE, slow channel</source>
+      <translation>Наприклад: Starlink, LTE, слабкий канал</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Video</source>
+      <translation>Відео</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>The same settings as on the Video page. The decoder and recording stay as each computer has them.</source>
+      <translation>Ті самі налаштування, що на сторінці «Відео». Декодер і запис лишаються такими, як на кожному комп’ютері.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Take from the Video page</source>
+      <translation>Взяти зі сторінки «Відео»</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Taken from the video settings of this computer. Press Save to keep them in the template.</source>
+      <translation>Взято з налаштувань відео цього комп’ютера. Натисніть «Зберегти», щоб записати їх у шаблон.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Delete template</source>
+      <translation>Видалити шаблон</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Delete Video Template</source>
+      <translation>Видалення відеошаблону</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Delete the video template &quot;%1&quot;? Links that use it keep the video settings as they are.</source>
+      <translation>Видалити відеошаблон «%1»? У лінків із цим шаблоном налаштування відео лишаться як є.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Cancel</source>
+      <translation>Скасувати</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Save</source>
+      <translation>Зберегти</translation>
+    </message>
+  </context>
+  <context>
     <name>Viewer3DScaleBar</name>
     <message>
       <location filename="../src/Viewer3D/Viewer3DQml/Models3D/Viewer3DScaleBar.qml" line="32" />
@@ -25846,6 +25957,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location filename="../src/AppSettings/RoverSettings.qml" line="1" />
       <source>WireGuard</source>
       <translation>WireGuard</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/RoverSettings.qml" line="1" />
+      <source>Video templates</source>
+      <translation>Відеошаблони</translation>
     </message>
   </context>
   <context>

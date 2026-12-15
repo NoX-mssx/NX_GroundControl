@@ -14997,6 +14997,11 @@ Do you wish to proceed?</source>
       <source>Folder</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Video template</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>OfflineMapEditor</name>
@@ -25781,6 +25786,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>WireGuard</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/AppSettings/RoverSettings.qml" line="1" />
+      <source>Video templates</source>
+      <translation type="unfinished" />
+    </message>
   </context>
   <context>
     <name>AccessSettings</name>
@@ -26847,6 +26857,112 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
     <message>
       <location filename="../src/LinkTunnel/StarlinkPosition.cc" line="1" />
       <source>the link has no Starlink or ping address</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
+  <context>
+    <name>VideoTemplates</name>
+    <message>
+      <location filename="../src/VideoManager/VideoTemplates.cc" line="1" />
+      <source>Enter a template name.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoTemplates.cc" line="1" />
+      <source>A template named &quot;%1&quot; already exists.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoTemplates.cc" line="1" />
+      <source>Could not write the video templates file.</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
+  <context>
+    <name>VideoTemplatesSettings</name>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Video template &quot;%1&quot; saved</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Video templates</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>+ New</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Pick a template for a link on the Links tab. Connecting the link puts the template into the video settings. What is changed while connected lasts until the link closes, then the template comes back.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>No link uses it</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>No templates yet. Set up the video on the Video page, then press + New: a template starts from it.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Template name</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>For example: Starlink, LTE, slow channel</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Video</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>The same settings as on the Video page. The decoder and recording stay as each computer has them.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Take from the Video page</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Taken from the video settings of this computer. Press Save to keep them in the template.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Delete template</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Delete Video Template</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Delete the video template &quot;%1&quot;? Links that use it keep the video settings as they are.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Cancel</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VideoTemplatesSettings.qml" line="1" />
+      <source>Save</source>
       <translation type="unfinished" />
     </message>
   </context>

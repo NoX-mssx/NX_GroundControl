@@ -13,6 +13,7 @@
 #include "TCPLink.h"
 #include "UDPLink.h"
 #include "UdpRcManager.h"
+#include "VideoTemplates.h"
 #include "WireGuardTunnel.h"
 
 #include "BluetoothLink.h"
@@ -227,6 +228,8 @@ bool LinkManager::createConnectedLink(SharedLinkConfigurationPtr &config)
         _rgLinks.append(link);
     }
     config->setLink(link);
+    // Its video template, once for the connection: a reconnection after a drop keeps what was changed meanwhile
+    VideoTemplates::linkConnected(config.get());
 
     return true;
 }
@@ -330,6 +333,8 @@ void LinkManager::_linkDisconnected()
     // A link that will be tried again keeps its tunnel up: restarting it for every attempt is slow
     if (config && !_awaitingReconnect(config.get())) {
         _releaseTunnel(config.get());
+        // Closed for good: what was changed in the video settings while connected goes back to the template
+        VideoTemplates::linkClosed(config.get());
     }
 
     if (config) {
@@ -395,6 +400,7 @@ void LinkManager::saveLinkConfigurationList()
         settings.setValue(root + "/auto", linkConfig->isAutoConnect());
         settings.setValue(root + "/high_latency", linkConfig->isHighLatency());
         settings.setValue(root + "/vehicle_model", linkConfig->vehicleModel());
+        settings.setValue(root + "/video_template", linkConfig->videoTemplate());
         linkConfig->saveTunnelSettings(settings, root);
         linkConfig->saveSettings(settings, root);
     }
@@ -469,6 +475,7 @@ void LinkManager::loadLinkConfigurationList()
                 const bool highLatency = settings.value(root + "/high_latency").toBool();
                 link->setHighLatency(highLatency);
                 link->setVehicleModel(settings.value(root + "/vehicle_model").toString());
+                link->setVideoTemplate(settings.value(root + "/video_template").toString());
                 link->loadTunnelSettings(settings, root);
                 link->loadSettings(settings, root);
                 addConfiguration(link);

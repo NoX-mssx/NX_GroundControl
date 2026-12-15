@@ -28,6 +28,7 @@ LinkConfiguration::LinkConfiguration(const LinkConfiguration *copy, QObject *par
     , _autoConnect(copy->isAutoConnect())
     , _highLatency(copy->isHighLatency())
     , _vehicleModel(copy->vehicleModel())
+    , _videoTemplate(copy->videoTemplate())
     , _wireGuardProfile(copy->_wireGuardProfile)
     , _adminWireGuardProfile(copy->_adminWireGuardProfile)
     , _pingAddress(copy->_pingAddress)
@@ -64,6 +65,7 @@ void LinkConfiguration::copyFrom(const LinkConfiguration *source)
     setAutoConnect(source->isAutoConnect());
     setHighLatency(source->isHighLatency());
     setVehicleModel(source->vehicleModel());
+    setVideoTemplate(source->videoTemplate());
 
     _wireGuardProfile = source->_wireGuardProfile;
     _adminWireGuardProfile = source->_adminWireGuardProfile;
@@ -248,6 +250,14 @@ void LinkConfiguration::setVehicleModel(const QString &vehicleModel)
     if (vehicleModel != _vehicleModel) {
         _vehicleModel = vehicleModel;
         emit vehicleModelChanged();
+    }
+}
+
+void LinkConfiguration::setVideoTemplate(const QString &videoTemplate)
+{
+    if (videoTemplate != _videoTemplate) {
+        _videoTemplate = videoTemplate;
+        emit videoTemplateChanged();
     }
 }
 

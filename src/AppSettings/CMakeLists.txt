@@ -101,6 +101,7 @@ qt_add_qml_module(AppSettingsModule
         UdpSettings.qml
         UpdateSettings.qml
         VehicleModelsSettings.qml
+        VideoTemplatesSettings.qml
         WireGuardSettings.qml
     NO_PLUGIN
 )

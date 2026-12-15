@@ -108,6 +108,8 @@ public:
 
     /// Name of the WireGuard tunnel installed for a room vehicle, empty when not installed
     static QString tunnelForBoard(const QString &boardId);
+    /// The video template settings a room vehicle came with, by key; empty for none
+    static QVariantMap videoTemplateForBoard(const QString &boardId);
 
     using Done = std::function<void(int status, const QJsonObject &reply)>;
     /// Admin view through the hub (AdminWatch): the vehicle's admin tunnel is known to the hub
