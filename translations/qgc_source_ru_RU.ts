@@ -24467,6 +24467,19 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
   </context>
   <context>
+    <name>WebRtcVideoStatus</name>
+    <message>
+      <location filename="../src/VideoManager/WebRtcVideoStatus.cc" line="1" />
+      <source>no picture for %1 s - %2</source>
+      <translation>нет картинки %1 с — %2</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/WebRtcVideoStatus.cc" line="1" />
+      <source>Drops in the last 5 minutes: %1</source>
+      <translation>Пропаданий за последние 5 минут: %1</translation>
+    </message>
+  </context>
+  <context>
     <name>WireGuardSettings</name>
     <message>
       <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
@@ -27122,6 +27135,11 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>the server ended the session</source>
       <translation>сервер завершил сеанс</translation>
     </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>the vehicle is not sending this stream to the server now (404)</source>
+      <translation>борт сейчас не передаёт этот поток на сервер (404)</translation>
+    </message>
   </context>
   <context>
     <name>GstVideoReceiver</name>
@@ -27134,6 +27152,16 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstVideoReceiver.cc" line="1" />
       <source>no picture %1 s after connecting</source>
       <translation>нет картинки через %1 с после подключения</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstVideoReceiver.cc" line="1" />
+      <source>the frames stopped coming</source>
+      <translation>кадры перестали приходить</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstVideoReceiver.cc" line="1" />
+      <source>no frames came after connecting</source>
+      <translation>после подключения кадры не пришли</translation>
     </message>
   </context>
   <context>

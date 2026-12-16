@@ -26967,6 +26967,19 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
     </message>
   </context>
   <context>
+    <name>WebRtcVideoStatus</name>
+    <message>
+      <location filename="../src/VideoManager/WebRtcVideoStatus.cc" line="1" />
+      <source>no picture for %1 s - %2</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/VideoManager/WebRtcVideoStatus.cc" line="1" />
+      <source>Drops in the last 5 minutes: %1</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
+  <context>
     <name>WhepSource</name>
     <message>
       <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
@@ -27053,6 +27066,11 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>the server ended the session</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>the vehicle is not sending this stream to the server now (404)</source>
+      <translation type="unfinished" />
+    </message>
   </context>
   <context>
     <name>GstVideoReceiver</name>
@@ -27064,6 +27082,16 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
     <message>
       <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstVideoReceiver.cc" line="1" />
       <source>no picture %1 s after connecting</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstVideoReceiver.cc" line="1" />
+      <source>the frames stopped coming</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstVideoReceiver.cc" line="1" />
+      <source>no frames came after connecting</source>
       <translation type="unfinished" />
     </message>
   </context>

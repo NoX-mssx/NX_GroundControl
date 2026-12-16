@@ -481,8 +481,13 @@ void GstVideoReceiver::start(uint32_t timeout)
 
 void GstVideoReceiver::stop()
 {
+    _stop(false);
+}
+
+void GstVideoReceiver::_stop(bool toRetry)
+{
     if (_needDispatch()) {
-        _worker->dispatch([this]() { stop(); });
+        _worker->dispatch([this, toRetry]() { _stop(toRetry); });
         return;
     }
 
@@ -492,6 +497,15 @@ void GstVideoReceiver::stop()
     }
 
     qCDebug(GstVideoReceiverLog) << "Stopping" << _uri;
+
+#ifdef QGC_GST_WHEP
+    // Closed on purpose, not torn down to try again: a WebRTC outage of this stream is over
+    if (_isWhep && !toRetry) {
+        const QString stream = GStreamer::Whep::streamName(_uri);
+        QMetaObject::invokeMethod(this, [stream]() { WebRtcVideoStatus::instance()->reportStopped(stream); },
+                                  Qt::QueuedConnection);
+    }
+#endif
 
     // Bump the epoch synchronously (atomic — no GUI thread needed) so any in-flight reconnect lambda
     // is superseded before this stop() returns; cross-callsite QueuedConnection FIFO is not guaranteed.
@@ -948,8 +962,8 @@ void GstVideoReceiver::_watchdog()
 #ifdef QGC_GST_WHEP
                 const QString stream = GStreamer::Whep::streamName(_uri);
                 qCInfo(GstVideoReceiverLog) << "WebRTC stream" << stream << (started ? "stopped" : "gave no frames") << "for" << silentMs << "ms";
-                const QString reason = started ? tr("no picture for %1 s").arg(kWhepNoFramesMs / 1000)
-                                               : tr("no picture %1 s after connecting").arg(kWhepFirstFrameMs / 1000);
+                const QString reason = started ? tr("the frames stopped coming")
+                                               : tr("no frames came after connecting");
                 QMetaObject::invokeMethod(this, [stream, reason]() { WebRtcVideoStatus::instance()->reportProblem(stream, reason); },
                                           Qt::QueuedConnection);
 #endif
@@ -1186,7 +1200,7 @@ void GstVideoReceiver::_scheduleReconnect(const char *reason)
 {
     // Always tear down — even when autoReconnect is off we still want a clean stop.
     // stop() bumps _reconnectEpoch, so any prior singleShot lambda becomes a no-op.
-    stop();
+    _stop(true);
 
     if (!_autoReconnect) {
         qCDebug(GstVideoReceiverLog) << "Auto-reconnect disabled — not retrying after" << reason;

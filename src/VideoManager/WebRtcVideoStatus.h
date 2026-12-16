@@ -1,16 +1,20 @@
 #pragma once
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
+#include <QtCore/QList>
 #include <QtCore/QObject>
-#include <QtCore/QSet>
 #include <QtCore/QString>
+#include <QtCore/QTimer>
 #include <QtQmlIntegration/QtQmlIntegration>
 
 class QJSEngine;
 class QQmlEngine;
 
 /// Problems of the WebRTC (WHEP) video streams, for the "!" of the drive screen. The receiver reconnects by
-/// itself, every 2 s, so a reason is passed on once per outage of a stream, not on every attempt.
+/// itself every 2 s, and the stream server closes its viewers whenever the vehicle's camera feed drops, so a stream
+/// that comes back within kNoticeAfterMs lights nothing. A longer outage gives one notice with the reason of the
+/// latest failed attempt, and a stream gives at most one notice in kQuietMs, which tells how often it dropped.
 class WebRtcVideoStatus : public QObject
 {
     Q_OBJECT
@@ -21,10 +25,13 @@ public:
     static WebRtcVideoStatus* instance();
     static WebRtcVideoStatus* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
+    /// An attempt failed or the picture stopped
     /// @param stream short name of the stream, the path of its WHEP address ("front-sd")
     void reportProblem(const QString& stream, const QString& reason);
-    /// Frames arrive again: the next problem of @p stream is reported anew
+    /// Frames arrive again: the outage of @p stream is over
     void reportWorking(const QString& stream);
+    /// The stream was closed on purpose (another stream picked, the vehicle gone): its outage is no longer one
+    void reportStopped(const QString& stream);
 
 signals:
     void problem(const QString& stream, const QString& reason);
@@ -32,5 +39,19 @@ signals:
 private:
     explicit WebRtcVideoStatus(QObject* parent = nullptr);
 
-    QHash<QString, QSet<QString>> _reported;
+    struct StreamState
+    {
+        qint64 outageSinceMs = 0;  ///< When the current outage began, 0 while the picture comes
+        QString reason;            ///< Why the latest attempt failed
+        bool noticed = false;      ///< The current outage was reported
+        bool seen = false;         ///< Frames came since the stream was opened: a later outage is a drop
+        qint64 lastNoticeMs = -1;  ///< When the stream was last reported, -1 never
+        QList<qint64> dropsMs;     ///< When outages of the stream ended, within kQuietMs
+    };
+
+    void _check();
+
+    QHash<QString, StreamState> _streams;
+    QTimer _timer;
+    QElapsedTimer _clock;
 };

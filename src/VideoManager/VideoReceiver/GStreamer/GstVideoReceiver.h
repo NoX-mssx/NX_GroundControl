@@ -120,6 +120,8 @@ private:
     /// `reason` is logged so reconnect storms are diagnosable. No-op when
     /// autoReconnect() is disabled.
     void _scheduleReconnect(const char *reason);
+    /// stop(); @p toRetry for a teardown before trying again, which leaves a WebRTC outage running
+    void _stop(bool toRetry);
     /// The camera refused the login of _uri (RTSP 401/403): the next start waits, longer with each refusal
     void _noteLoginRefused();
 

@@ -520,9 +520,15 @@ private:
             return;
         }
         if ((status != 201) && (status != 200)) {
+            const QString message = serverMessage(body);
             QString reason;
             switch (status) {
                 case 404:
+                    // MediaMTX: a path that is set up but has no publisher now, i.e. the vehicle does not send it
+                    if (message.startsWith(QLatin1String("no stream is available"))) {
+                        _fail(tr("the vehicle is not sending this stream to the server now (404)"));
+                        return;
+                    }
                     reason = tr("the server has no such stream (404)");
                     break;
                 case 401:
@@ -536,7 +542,6 @@ private:
                     reason = tr("the server refused (%1)").arg(status);
                     break;
             }
-            const QString message = serverMessage(body);
             _fail(message.isEmpty() ? reason : QStringLiteral("%1: %2").arg(reason, message));
             return;
         }
