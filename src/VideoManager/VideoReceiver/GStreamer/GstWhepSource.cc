@@ -505,7 +505,8 @@ private:
         reply->deleteLater();
 
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QByteArray body = reply->readAll();
+        // An answer that did not come in time was aborted: nothing to read then
+        const QByteArray body = reply->isOpen() ? reply->readAll() : QByteArray();
         const QByteArray location = reply->rawHeader(QByteArrayLiteral("Location"));
         if (!location.isEmpty()) {
             _resource = _endpoint.resolved(QUrl::fromEncoded(location));

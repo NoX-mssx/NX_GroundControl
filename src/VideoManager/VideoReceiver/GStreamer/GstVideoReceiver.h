@@ -221,6 +221,11 @@ private:
     FramePacer _pacer;
     GstElement* _paceSink = nullptr;                    ///< Inner sink whose ts-offset sets the smoothing delay
     qint64 _paceOffsetNs = 0;                           ///< ts-offset last set on _paceSink
+    GstClockTime _pacePrevPts = GST_CLOCK_TIME_NONE;    ///< The previous frame fed to the smoothing, for its log line
+    qint64 _pacePrevLateNs = 0;
+    qint64 _pacePrevArrivalUs = 0;
+    int _paceRestarts = 0;                              ///< Restarts of the smoothing since its last log line
+    qint64 _paceRestartLoggedMs = 0;
     bool _paceOffsetSet = false;
     std::atomic<qint64> _paceDelayMs{-1};               ///< Smoothing delay after the time stamp; -1 while measuring
     bool _recordingStopRequested = false;

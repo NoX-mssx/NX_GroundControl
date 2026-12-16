@@ -1855,6 +1855,8 @@ void GstVideoReceiver::_setPaceSink(GstElement* sink)
     _paceSink = sink;
     _pacer = FramePacer(static_cast<qint64>(_activeTuning.smoothingMs) * GST_MSECOND);
     _paceOffsetSet = false;
+    _pacePrevPts = GST_CLOCK_TIME_NONE;
+    _pacePrevArrivalUs = 0;
     _paceDelayMs.store(-1, std::memory_order_relaxed);
 }
 
@@ -1892,6 +1894,36 @@ void GstVideoReceiver::_paceFrame(GstPad* pad, const GstBuffer* buffer)
     if (!lateNs) {
         return;
     }
+
+    // NX: a frame far off the delay starts the measuring again, and the frames meanwhile are shown as they come.
+    // What made it so (the time stamps or the arrival) goes to the log, at most every 10 s.
+    const GstClockTime pts = GST_BUFFER_PTS(buffer);
+    const qint64 arrivalUs = g_get_monotonic_time();
+    if (_pacer.paced() && (std::llabs(*lateNs - _pacer.delayNs()) > FramePacer::kRestartNs)) {
+        _paceRestarts++;
+        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+        if ((nowMs - _paceRestartLoggedMs) >= 10000) {
+            const qint64 ptsStepMs = GST_CLOCK_TIME_IS_VALID(_pacePrevPts)
+                                         ? (GST_CLOCK_DIFF(_pacePrevPts, pts) / static_cast<GstClockTimeDiff>(GST_MSECOND))
+                                         : 0;
+            qCWarning(GstVideoReceiverLog).noquote()
+                << QStringLiteral("Smoothing of %1 measures again: frame %2 ms after its time stamp, held %3 ms; "
+                                  "the previous frame %4 ms; time stamp step %5 ms, arrival step %6 ms; "
+                                  "%7 restart(s) since the last line")
+                       .arg(name())
+                       .arg(*lateNs / static_cast<qint64>(GST_MSECOND))
+                       .arg(_pacer.delayNs() / static_cast<qint64>(GST_MSECOND))
+                       .arg(_pacePrevLateNs / static_cast<qint64>(GST_MSECOND))
+                       .arg(ptsStepMs)
+                       .arg(_pacePrevArrivalUs ? ((arrivalUs - _pacePrevArrivalUs) / 1000) : 0)
+                       .arg(_paceRestarts);
+            _paceRestartLoggedMs = nowMs;
+            _paceRestarts = 0;
+        }
+    }
+    _pacePrevPts = pts;
+    _pacePrevLateNs = *lateNs;
+    _pacePrevArrivalUs = arrivalUs;
 
     // The sink shows a frame at its running time plus the latency plus ts-offset
     const std::optional<qint64> delayNs = _pacer.add(*lateNs);

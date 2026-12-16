@@ -23,6 +23,10 @@ public:
 
     void reset() { *this = FramePacer(_maxWaitNs); }
 
+    /// Whether frames are held on a measured delay, and that delay
+    bool paced() const { return _paced; }
+    qint64 delayNs() const { return _delayNs; }
+
     /// @param lateNs how long after its time stamp the frame arrived
     /// @return how long after their time stamps frames are to be shown; nothing while the first frames are measured
     std::optional<qint64> add(qint64 lateNs)

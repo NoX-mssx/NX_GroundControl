@@ -29,8 +29,9 @@ TextArea {
     }
 
     Component.onCompleted: {
-        messageText.text = formatMessage(_activeVehicle.formattedMessages)
+        // Opened from the "!" with no vehicle connected: only the app's own notices are listed
         if (_activeVehicle) {
+            messageText.text = formatMessage(_activeVehicle.formattedMessages)
             _activeVehicle.resetAllMessages()
         }
     }
