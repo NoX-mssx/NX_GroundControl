@@ -12,6 +12,7 @@
 #include "AutoConnectSettings.h"
 #include "TCPLink.h"
 #include "UDPLink.h"
+#include "PritunlTunnel.h"
 #include "UdpRcManager.h"
 #include "VideoTemplates.h"
 #include "WireGuardTunnel.h"
@@ -211,6 +212,10 @@ bool LinkManager::createConnectedLink(SharedLinkConfigurationPtr &config)
             return false;
         }
     }
+
+    // A Pritunl profile connects in the background (it syncs with its server first): a UDP link waits for the
+    // vehicle meanwhile, a TCP one tries again
+    PritunlTunnel::start(config->pritunlProfile(), config->pritunlProfileName(), config->name(), _reconnecting);
 
     // Try to connect before adding to active links list
     if (!link->_connect()) {
@@ -566,7 +571,29 @@ void LinkManager::_releaseTunnel(LinkConfiguration *config)
 
 void LinkManager::_stopTunnelIfUnused(const LinkConfiguration *config)
 {
-    if (!config || config->wireGuardProfile().isEmpty()) {
+    if (!config) {
+        return;
+    }
+    // A Pritunl profile is stopped with the last connected link using it (only if NX connected it)
+    if (!config->pritunlProfile().isEmpty() || !config->pritunlProfileName().isEmpty()) {
+        bool profileInUse = false;
+        {
+            QMutexLocker locker(&_linksMutex);
+            for (const SharedLinkInterfacePtr &other : std::as_const(_rgLinks)) {
+                const SharedLinkConfigurationPtr otherConfig = other->linkConfiguration();
+                if (otherConfig && (otherConfig.get() != config) &&
+                    (otherConfig->pritunlProfile() == config->pritunlProfile()) &&
+                    (otherConfig->pritunlProfileName() == config->pritunlProfileName())) {
+                    profileInUse = true;
+                    break;
+                }
+            }
+        }
+        if (!profileInUse) {
+            PritunlTunnel::stop(config->pritunlProfile(), config->pritunlProfileName());
+        }
+    }
+    if (config->wireGuardProfile().isEmpty()) {
         return;
     }
     const QString tunnel = WireGuardTunnel::tunnelForProfile(config->wireGuardProfile(), config->room());

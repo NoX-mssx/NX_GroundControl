@@ -1055,6 +1055,12 @@ Item {
             function onProblem(stream, reason) { mainWindow.addVehicleNotice(qsTr("WebRTC video %1: %2").arg(stream).arg(reason), 1, false) }
         }
 
+        // The tunnel of a link that goes through Pritunl Client could not be connected
+        Connections {
+            target: PritunlTunnel
+            function onProblem(linkName, message) { mainWindow.addVehicleNotice(qsTr("%1: %2").arg(linkName).arg(message), 1, false) }
+        }
+
         // The menu stays just buttons: a command that did not go through is reported under the "!" instead
         Connections {
             target: CameraTalk

@@ -1,0 +1,341 @@
+#include "PritunlTunnel.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDateTime>
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QProcess>
+#include <QtCore/QStandardPaths>
+#include <QtCore/QTimer>
+#include <QtQml/QJSEngine>
+
+#include "QGCLoggingCategory.h"
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
+QGC_LOGGING_CATEGORY(PritunlTunnelLog, "LinkTunnel.PritunlTunnel")
+
+namespace {
+
+PritunlTunnel* s_instance = nullptr;
+
+/// A connecting profile is not asked again within this time: each reconnection attempt of the link calls start()
+constexpr qint64 kRecheckMs = 20000;
+/// The tool syncs the profile with its server before connecting, which can take a while on a slow uplink
+constexpr int kToolTimeoutMs = 60000;
+
+qint64 nowMs()
+{
+    return QDateTime::currentMSecsSinceEpoch();
+}
+
+/// The tool's own message: the last line it wrote, without its "cmd:"/"sprofile:" prefix
+QString toolMessage(const QByteArray& output)
+{
+    const QStringList lines = QString::fromUtf8(output).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QString line = lines.isEmpty() ? QString() : lines.constLast().trimmed();
+    const qsizetype colon = line.indexOf(QLatin1String(": "));
+    if ((colon > 0) && (colon < 12) && !line.left(colon).contains(QLatin1Char(' '))) {
+        line = line.mid(colon + 2);
+    }
+    return line;
+}
+
+#ifdef Q_OS_WIN
+void hideConsole(QProcess& process)
+{
+    // A console tool started by a window program would flash a console window
+    process.setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments* arguments) { arguments->flags |= CREATE_NO_WINDOW; });
+}
+#else
+void hideConsole(QProcess&) {}
+#endif
+
+}  // namespace
+
+PritunlTunnel::PritunlTunnel(QObject* parent) : QObject(parent)
+{
+    s_instance = this;
+}
+
+PritunlTunnel* PritunlTunnel::instance()
+{
+    if (!s_instance) {
+        (void) new PritunlTunnel(QCoreApplication::instance());
+    }
+    return s_instance;
+}
+
+PritunlTunnel* PritunlTunnel::create(QQmlEngine* qmlEngine, QJSEngine* jsEngine)
+{
+    Q_UNUSED(qmlEngine);
+    Q_UNUSED(jsEngine);
+
+    PritunlTunnel* const tunnel = instance();
+    QJSEngine::setObjectOwnership(tunnel, QJSEngine::CppOwnership);
+    return tunnel;
+}
+
+QString PritunlTunnel::_cliPath()
+{
+#ifdef Q_OS_WIN
+    for (const char* const variable : {"ProgramFiles(x86)", "ProgramFiles"}) {
+        const QString base = qEnvironmentVariable(variable);
+        if (!base.isEmpty()) {
+            const QString path = QDir(base).filePath(QStringLiteral("Pritunl/pritunl-client.exe"));
+            if (QFileInfo::exists(path)) {
+                return path;
+            }
+        }
+    }
+    return QString();
+#else
+    return QStandardPaths::findExecutable(QStringLiteral("pritunl-client"));
+#endif
+}
+
+bool PritunlTunnel::available()
+{
+    return !_cliPath().isEmpty();
+}
+
+QString PritunlTunnel::_key(const QString& id, const QString& name)
+{
+    return id.isEmpty() ? (QStringLiteral("name:") + name) : id;
+}
+
+void PritunlTunnel::_run(const QStringList& arguments, Done done)
+{
+    const QString program = _cliPath();
+    if (program.isEmpty()) {
+        done(false, QByteArray(), tr("Pritunl Client is not installed on this computer (no pritunl-client.exe)."));
+        return;
+    }
+
+    QProcess* const process = new QProcess(this);
+    hideConsole(*process);
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    QTimer* const timeout = new QTimer(process);
+    timeout->setSingleShot(true);
+    // Called once: the process ends, fails to start or runs too long
+    auto finish = [process, timeout, done](bool ok, const QString& error) {
+        if (process->property("nxDone").toBool()) {
+            return;
+        }
+        process->setProperty("nxDone", true);
+        timeout->stop();
+        const QByteArray output = process->readAllStandardOutput();
+        const QByteArray errors = process->readAllStandardError();
+        done(ok, output, ok ? QString() : (error.isEmpty() ? toolMessage(errors.isEmpty() ? output : errors) : error));
+        process->deleteLater();
+    };
+    (void) connect(process, &QProcess::finished, this, [process, finish](int exitCode, QProcess::ExitStatus status) {
+        finish((status == QProcess::NormalExit) && (exitCode == 0), QString());
+    });
+    (void) connect(process, &QProcess::errorOccurred, this, [process, finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            finish(false, tr("Pritunl Client could not be run: %1").arg(process->errorString()));
+        }
+    });
+    (void) connect(timeout, &QTimer::timeout, this, [process, finish]() {
+        process->kill();
+        finish(false, tr("Pritunl Client did not answer."));
+    });
+    timeout->start(kToolTimeoutMs);
+    process->start(program, arguments);
+}
+
+void PritunlTunnel::_setProfiles(const QByteArray& output)
+{
+    QVariantList profiles;
+    const QJsonArray list = QJsonDocument::fromJson(output.trimmed()).array();
+    for (const QJsonValue& value : list) {
+        const QJsonObject profile = value.toObject();
+        const QString id = profile.value(QStringLiteral("id")).toString();
+        if (id.isEmpty()) {
+            continue;
+        }
+        const bool connected = profile.value(QStringLiteral("connected")).toBool();
+        profiles.append(QVariantMap{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("name"), profile.value(QStringLiteral("name")).toString()},
+            // Connecting or connected
+            {QStringLiteral("active"),
+             connected || (profile.value(QStringLiteral("run_state")).toString() == QLatin1String("Active"))},
+            {QStringLiteral("connected"), connected},
+            {QStringLiteral("clientAddress"), profile.value(QStringLiteral("client_address")).toString()},
+        });
+    }
+    _profiles = profiles;
+    _listError.clear();
+    emit profilesChanged();
+}
+
+QVariantMap PritunlTunnel::_find(const QString& id, const QString& name) const
+{
+    for (const QVariant& profile : _profiles) {
+        if (!id.isEmpty() && (profile.toMap().value(QStringLiteral("id")).toString() == id)) {
+            return profile.toMap();
+        }
+    }
+    for (const QVariant& profile : _profiles) {
+        if (!name.isEmpty() && (profile.toMap().value(QStringLiteral("name")).toString() == name)) {
+            return profile.toMap();
+        }
+    }
+    return QVariantMap();
+}
+
+void PritunlTunnel::refresh()
+{
+    if (_listing) {
+        return;
+    }
+    _listing = true;
+    _run({QStringLiteral("list"), QStringLiteral("-j")},
+         [this](bool ok, const QByteArray& output, const QString& error) {
+             _listing = false;
+             if (ok) {
+                 _setProfiles(output);
+             } else {
+                 _listError = error;
+                 emit profilesChanged();
+             }
+         });
+}
+
+void PritunlTunnel::_report(const QString& linkName, const QString& message, bool quiet)
+{
+    qCWarning(PritunlTunnelLog) << linkName << message;
+    // Under the "!", no window to close; a reconnection attempt only logs
+    if (!quiet) {
+        emit instance() -> problem(linkName, message);
+    }
+}
+
+void PritunlTunnel::start(const QString& id, const QString& name, const QString& linkName, bool quiet)
+{
+    if (id.isEmpty() && name.isEmpty()) {
+        return;
+    }
+    instance()->_start(_key(id, name), id, name, linkName, quiet);
+}
+
+void PritunlTunnel::_start(const QString& key, const QString& id, const QString& name, const QString& linkName,
+                           bool quiet)
+{
+    Use& use = _uses[key];
+    if (use.busy) {
+        use.stopRequested = false;
+        return;
+    }
+    if ((use.checkedMs > 0) && ((nowMs() - use.checkedMs) < kRecheckMs)) {
+        return;
+    }
+    use.busy = true;
+    use.stopRequested = false;
+
+    // Listed first: an active profile is left as it is, and a profile added again is found by its name
+    _run({QStringLiteral("list"), QStringLiteral("-j")},
+         [this, key, id, name, linkName, quiet](bool ok, const QByteArray& output, const QString& error) {
+             if (!_uses.contains(key)) {
+                 return;
+             }
+             if (!ok) {
+                 _uses[key].busy = false;
+                 _uses[key].checkedMs = nowMs();
+                 _report(linkName, tr("Pritunl could not list its profiles: %1").arg(error), quiet);
+                 return;
+             }
+             _setProfiles(output);
+             const QVariantMap profile = _find(id, name);
+             Use& use = _uses[key];
+             use.checkedMs = nowMs();
+             if (profile.isEmpty()) {
+                 use.busy = false;
+                 _report(linkName,
+                         tr("The Pritunl profile \"%1\" is not on this computer: add it in Pritunl Client.")
+                             .arg(name.isEmpty() ? id : name),
+                         quiet);
+                 return;
+             }
+             use.resolvedId = profile.value(QStringLiteral("id")).toString();
+             if (profile.value(QStringLiteral("active")).toBool()) {
+                 use.busy = false;
+                 if (use.stopRequested) {
+                     _stopNow(key);
+                 }
+                 return;
+             }
+
+             qCInfo(PritunlTunnelLog) << "Connecting Pritunl profile"
+                                      << profile.value(QStringLiteral("name")).toString() << "for link" << linkName;
+             // In the profile's own mode (the one last used in the Pritunl window)
+             _run({QStringLiteral("start"), use.resolvedId},
+                  [this, key, linkName, quiet, profile](bool started, const QByteArray&, const QString& startError) {
+                      if (!_uses.contains(key)) {
+                          return;
+                      }
+                      Use& use = _uses[key];
+                      use.busy = false;
+                      use.checkedMs = nowMs();
+                      if (!started) {
+                          _report(linkName,
+                                  tr("Pritunl could not connect the profile \"%1\": %2")
+                                      .arg(profile.value(QStringLiteral("name")).toString(), startError),
+                                  quiet);
+                      } else {
+                          use.ours = true;
+                      }
+                      if (use.stopRequested) {
+                          _stopNow(key);
+                      }
+                      refresh();
+                  });
+         });
+}
+
+void PritunlTunnel::stop(const QString& id, const QString& name)
+{
+    if (id.isEmpty() && name.isEmpty()) {
+        return;
+    }
+    PritunlTunnel* const tunnel = instance();
+    const QString key = _key(id, name);
+    if (!tunnel->_uses.contains(key)) {
+        return;
+    }
+    if (tunnel->_uses[key].busy) {
+        tunnel->_uses[key].stopRequested = true;
+        return;
+    }
+    tunnel->_stopNow(key);
+}
+
+void PritunlTunnel::_stopNow(const QString& key)
+{
+    const Use use = _uses.take(key);
+    if (!use.ours || use.resolvedId.isEmpty()) {
+        return;
+    }
+    const QString program = _cliPath();
+    if (program.isEmpty()) {
+        return;
+    }
+    // Detached: it also has to finish when NX is closing
+    QProcess process;
+    hideConsole(process);
+    process.setProgram(program);
+    process.setArguments({QStringLiteral("stop"), use.resolvedId});
+    if (process.startDetached()) {
+        qCInfo(PritunlTunnelLog) << "Stopping Pritunl profile" << use.resolvedId;
+    } else {
+        qCWarning(PritunlTunnelLog) << "Could not stop Pritunl profile" << use.resolvedId << process.errorString();
+    }
+}

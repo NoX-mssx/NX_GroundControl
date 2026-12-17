@@ -31,6 +31,8 @@ LinkConfiguration::LinkConfiguration(const LinkConfiguration *copy, QObject *par
     , _videoTemplate(copy->videoTemplate())
     , _wireGuardProfile(copy->_wireGuardProfile)
     , _adminWireGuardProfile(copy->_adminWireGuardProfile)
+    , _pritunlProfile(copy->_pritunlProfile)
+    , _pritunlProfileName(copy->_pritunlProfileName)
     , _pingAddress(copy->_pingAddress)
     , _starlinkAddress(copy->_starlinkAddress)
     , _boardId(copy->_boardId)
@@ -69,6 +71,8 @@ void LinkConfiguration::copyFrom(const LinkConfiguration *source)
 
     _wireGuardProfile = source->_wireGuardProfile;
     _adminWireGuardProfile = source->_adminWireGuardProfile;
+    _pritunlProfile = source->_pritunlProfile;
+    _pritunlProfileName = source->_pritunlProfileName;
     _pingAddress = source->_pingAddress;
     _starlinkAddress = source->_starlinkAddress;
     _boardId = source->_boardId;
@@ -89,6 +93,8 @@ void LinkConfiguration::loadTunnelSettings(const QSettings &settings, const QStr
 {
     _wireGuardProfile = settings.value(root + QStringLiteral("/wireguard_profile")).toString();
     _adminWireGuardProfile = settings.value(root + QStringLiteral("/admin_wireguard_profile")).toString();
+    _pritunlProfile = settings.value(root + QStringLiteral("/pritunl_profile")).toString();
+    _pritunlProfileName = settings.value(root + QStringLiteral("/pritunl_profile_name")).toString();
     _pingAddress = settings.value(root + QStringLiteral("/ping_address")).toString();
     _starlinkAddress = settings.value(root + QStringLiteral("/starlink_address")).toString();
     _boardId = settings.value(root + QStringLiteral("/board_id")).toString();
@@ -123,6 +129,8 @@ void LinkConfiguration::saveTunnelSettings(QSettings &settings, const QString &r
 {
     settings.setValue(root + QStringLiteral("/wireguard_profile"), _wireGuardProfile);
     settings.setValue(root + QStringLiteral("/admin_wireguard_profile"), _adminWireGuardProfile);
+    settings.setValue(root + QStringLiteral("/pritunl_profile"), _pritunlProfile);
+    settings.setValue(root + QStringLiteral("/pritunl_profile_name"), _pritunlProfileName);
     settings.setValue(root + QStringLiteral("/ping_address"), _pingAddress);
     settings.setValue(root + QStringLiteral("/starlink_address"), _starlinkAddress);
     settings.setValue(root + QStringLiteral("/board_id"), _boardId);

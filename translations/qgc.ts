@@ -15002,6 +15002,31 @@ Do you wish to proceed?</source>
       <source>Video template</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Pritunl Profile</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>%1 (not on this computer)</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Pritunl Client is not installed on this computer: this link cannot connect its tunnel here.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. The profile must be added in Pritunl Client on every computer that drives this vehicle.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Pritunl: %1</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>OfflineMapEditor</name>
@@ -24767,6 +24792,39 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <translation type="unfinished"></translation>
     </message>
 </context>
+  <context>
+    <name>PritunlTunnel</name>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client is not installed on this computer (no pritunl-client.exe).</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client could not be run: %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client did not answer.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl could not list its profiles: %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>The Pritunl profile &quot;%1&quot; is not on this computer: add it in Pritunl Client.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl could not connect the profile &quot;%1&quot;: %2</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
   <context>
     <name>StarlinkLogPanel</name>
     <message>

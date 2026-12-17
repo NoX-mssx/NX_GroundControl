@@ -69,7 +69,7 @@ Rectangle {
         if (_search === "") {
             return true
         }
-        return [ config.name, config.boardId, config.vehicleModel, config.wireGuardProfile, config.adminWireGuardProfile ]
+        return [ config.name, config.boardId, config.vehicleModel, config.wireGuardProfile, config.adminWireGuardProfile, config.pritunlProfileName ]
             .some(text => String(text).toLowerCase().indexOf(_search) >= 0)
     }
 
@@ -131,6 +131,8 @@ Rectangle {
     property var originalConfig:    null
     // Working copy being edited (null when nothing is open)
     property var editingConfig:     null
+    /// The edited link names a Pritunl profile
+    readonly property bool _pritunlSet: !!editingConfig && (editingConfig.pritunlProfile !== "" || editingConfig.pritunlProfileName !== "")
 
     function _closeEditor() {
         if (editingConfig) {
@@ -222,6 +224,7 @@ Rectangle {
     }
 
     function _subtitle(config) {
+        const pritunl = config.pritunlProfileName !== "" ? config.pritunlProfileName : config.pritunlProfile
         let parts = [ _linkManager.linkTypeStrings[config.linkType] ]
         if (config.vehicleModel !== "") parts.push(config.vehicleModel)
         if (config.viaHub) {
@@ -229,6 +232,7 @@ Rectangle {
         } else if (config.wireGuardProfile !== "") {
             parts.push(config.wireGuardProfile)
         }
+        if (pritunl !== "") parts.push(qsTr("Pritunl: %1").arg(pritunl))
         if (config.boardId !== "") parts.push(qsTr("ID %1").arg(config.boardId))
         const board = _board(config)
         if (board && board.occupiedBy !== "") parts.push(qsTr("Driven by %1").arg(board.occupiedBy))
@@ -842,6 +846,53 @@ Rectangle {
                         visible:    WireGuardTunnel.available && root._editRoom !== "" && !root.editingConfig.viaHub
                         Component.onCompleted: currentIndex = WireGuardTunnel.profileNames.indexOf(root.editingConfig.adminWireGuardProfile) + 1
                         onActivated: (index) => root.editingConfig.adminWireGuardProfile = index > 0 ? WireGuardTunnel.profileNames[index - 1] : ""
+                    }
+
+                    // A vehicle whose developer made its network with Pritunl: its profile in the Pritunl Client of
+                    // this computer connects with the link (WireGuard mode keys are made per connection by Pritunl)
+                    LabelledComboBox {
+                        id:         pritunlCombo
+                        label:      qsTr("Pritunl Profile")
+                        visible:    !root.editingConfig.viaHub && (PritunlTunnel.available || root._pritunlSet)
+                        model:      [ qsTr("None") ].concat(_choices.map(choice => choice.label))
+                        currentIndex: _choices.findIndex(choice => choice.chosen) + 1
+
+                        /// The profiles of this computer, and the link's own when it is not among them
+                        readonly property var _choices: {
+                            const config = root.editingConfig
+                            let choices = PritunlTunnel.profiles.map(profile => ({ id: profile.id, name: profile.name, label: profile.name, chosen: false }))
+                            let chosen = choices.findIndex(choice => config.pritunlProfile !== "" && choice.id === config.pritunlProfile)
+                            if (chosen < 0) {
+                                chosen = choices.findIndex(choice => config.pritunlProfileName !== "" && choice.name === config.pritunlProfileName)
+                            }
+                            if (chosen >= 0) {
+                                choices[chosen].chosen = true
+                            } else if (root._pritunlSet) {
+                                const name = config.pritunlProfileName !== "" ? config.pritunlProfileName : config.pritunlProfile
+                                choices.push({ id: config.pritunlProfile, name: config.pritunlProfileName, label: qsTr("%1 (not on this computer)").arg(name), chosen: true })
+                            }
+                            return choices
+                        }
+
+                        Component.onCompleted: PritunlTunnel.refresh()
+                        onActivated: (index) => {
+                            const choice = index > 0 ? _choices[index - 1] : null
+                            root.editingConfig.pritunlProfile = choice ? choice.id : ""
+                            root.editingConfig.pritunlProfileName = choice ? choice.name : ""
+                        }
+                    }
+
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        wrapMode:           Text.WordWrap
+                        visible:            pritunlCombo.visible
+                        color:              qgcPal.colorGrey
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                        text: !PritunlTunnel.available
+                              ? qsTr("Pritunl Client is not installed on this computer: this link cannot connect its tunnel here.")
+                              : (PritunlTunnel.listError !== ""
+                                 ? PritunlTunnel.listError
+                                 : qsTr("Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. The profile must be added in Pritunl Client on every computer that drives this vehicle."))
                     }
 
                     // A vehicle connected through the room server is taken there first: never on its own at start

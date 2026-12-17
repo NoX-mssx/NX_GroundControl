@@ -1953,6 +1953,9 @@ QJsonObject RoomManager::_packBundle(LinkConfiguration *config, QString *error) 
     link[QStringLiteral("highLatency")] = config->isHighLatency();
     link[QStringLiteral("pingAddress")] = config->pingAddress();
     link[QStringLiteral("starlinkAddress")] = config->starlinkAddress();
+    // A Pritunl profile is not the room's to hand out: each computer needs it added in its own Pritunl Client
+    link[QStringLiteral("pritunlProfile")] = config->pritunlProfile();
+    link[QStringLiteral("pritunlProfileName")] = config->pritunlProfileName();
     link[QStringLiteral("boardId")] = config->boardId();
     // The other admins of the room file it under the same folder; operators group their vehicles by it too
     link[QStringLiteral("folder")] = config->folder();
@@ -2238,6 +2241,8 @@ void fillLink(LinkConfiguration *config, const QVariantMap &bundle, const QStrin
                               link.value(QStringLiteral("pingThreshold2Ms"), 600).toInt(),
                               link.value(QStringLiteral("throttlePercent2"), 25).toInt());
     config->setStarlinkAddress(link.value(QStringLiteral("starlinkAddress")).toString());
+    config->setPritunlProfile(link.value(QStringLiteral("pritunlProfile")).toString(),
+                              link.value(QStringLiteral("pritunlProfileName")).toString());
     // A vehicle changed by an admin on a version without folders keeps the folder it has here
     if (link.contains(QStringLiteral("folder"))) {
         config->setFolder(link.value(QStringLiteral("folder")).toString());
@@ -2511,6 +2516,8 @@ LinkConfiguration *RoomManager::_createRoomLink(const QString &boardId, const QS
                               link.value(QStringLiteral("pingThreshold2Ms"), 600).toInt(),
                               link.value(QStringLiteral("throttlePercent2"), 25).toInt());
     config->setStarlinkAddress(link.value(QStringLiteral("starlinkAddress")).toString());
+    config->setPritunlProfile(link.value(QStringLiteral("pritunlProfile")).toString(),
+                              link.value(QStringLiteral("pritunlProfileName")).toString());
     config->setFolder(link.value(QStringLiteral("folder")).toString());
     config->setFromRoom(boardId);
     // The room it came from: the connect menu shows the vehicles of the current room only

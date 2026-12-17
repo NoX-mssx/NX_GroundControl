@@ -36,6 +36,10 @@ class LinkConfiguration : public QObject
     /// Admin side: the admin's own WireGuard tunnel to this vehicle, for watching it (AdminWatch) while an operator
     /// drives it. Never published to the room.
     Q_PROPERTY(QString          adminWireGuardProfile   MEMBER _adminWireGuardProfile   NOTIFY tunnelSettingsChanged)
+    /// Pritunl Client profile connected with this link (see PritunlTunnel): its id, and its name to find it by
+    /// when added again under a new id; empty for none
+    Q_PROPERTY(QString          pritunlProfile          MEMBER _pritunlProfile          NOTIFY tunnelSettingsChanged)
+    Q_PROPERTY(QString          pritunlProfileName      MEMBER _pritunlProfileName      NOTIFY tunnelSettingsChanged)
     /// Operator-facing board number of the vehicle behind this link (free text), shown next to the link name
     Q_PROPERTY(QString          boardId             MEMBER _boardId             NOTIFY tunnelSettingsChanged)
     /// Whether the link is offered in the connect menu of the fly view
@@ -103,6 +107,16 @@ public:
 
     QString wireGuardProfile() const { return _wireGuardProfile; }
     QString adminWireGuardProfile() const { return _adminWireGuardProfile; }
+    QString pritunlProfile() const { return _pritunlProfile; }
+    QString pritunlProfileName() const { return _pritunlProfileName; }
+    void setPritunlProfile(const QString &id, const QString &name)
+    {
+        if ((_pritunlProfile != id) || (_pritunlProfileName != name)) {
+            _pritunlProfile = id;
+            _pritunlProfileName = name;
+            emit tunnelSettingsChanged();
+        }
+    }
     QString pingAddress() const { return _pingAddress; }
     QString starlinkAddress() const { return _starlinkAddress; }
     void setStarlinkAddress(const QString &address)
@@ -255,6 +269,8 @@ private:
     QString _videoTemplate;
     QString _wireGuardProfile;
     QString _adminWireGuardProfile;
+    QString _pritunlProfile;
+    QString _pritunlProfileName;
     QString _pingAddress;
     QString _starlinkAddress;
     QString _boardId;

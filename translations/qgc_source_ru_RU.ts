@@ -15041,6 +15041,31 @@ Do you wish to proceed?</source>
       <source>Video template</source>
       <translation>Видеошаблон</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Pritunl Profile</source>
+      <translation>Профиль Pritunl</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>%1 (not on this computer)</source>
+      <translation>%1 (нет на этом компьютере)</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Pritunl Client is not installed on this computer: this link cannot connect its tunnel here.</source>
+      <translation>Pritunl Client не установлен на этом компьютере: туннель этого линка здесь не подключится.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. The profile must be added in Pritunl Client on every computer that drives this vehicle.</source>
+      <translation>Подключается вместе с линком через Pritunl Client, в том режиме, что использовался там последним; останавливается при отключении линка, если не был подключён заранее. Профиль должен быть добавлен в Pritunl Client на каждом компьютере, с которого управляют этим бортом.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Pritunl: %1</source>
+      <translation>Pritunl: %1</translation>
+    </message>
   </context>
   <context>
     <name>OfflineMapEditor</name>
@@ -18327,6 +18352,39 @@ Click 'Ok' to upload the Plan anyway.</source>
       <location filename="../src/FlyView/PreFlightSoundCheck.qml" line="9" />
       <source>QGC audio output is disabled. Please enable it under application settings-&gt;general to hear audio warnings!</source>
       <translation>Звук QGC выключен. Включите его в настройках приложения -&gt; Общие, чтобы слышать звуковые предупреждения!</translation>
+    </message>
+  </context>
+  <context>
+    <name>PritunlTunnel</name>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client is not installed on this computer (no pritunl-client.exe).</source>
+      <translation>Pritunl Client не установлен на этом компьютере (нет pritunl-client.exe).</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client could not be run: %1</source>
+      <translation>Не удалось запустить Pritunl Client: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client did not answer.</source>
+      <translation>Pritunl Client не ответил.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl could not list its profiles: %1</source>
+      <translation>Pritunl не выдал список профилей: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>The Pritunl profile &quot;%1&quot; is not on this computer: add it in Pritunl Client.</source>
+      <translation>Профиля Pritunl «%1» нет на этом компьютере: добавьте его в Pritunl Client.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl could not connect the profile &quot;%1&quot;: %2</source>
+      <translation>Pritunl не смог подключить профиль «%1»: %2</translation>
     </message>
   </context>
   <context>
