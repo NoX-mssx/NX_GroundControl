@@ -1,5 +1,7 @@
 #pragma once
 
+#include "MAVLinkLib.h"
+
 #include <QtCore/QHash>
 #include <QtCore/QJsonArray>
 #include <QtCore/QLoggingCategory>
@@ -22,13 +24,17 @@ Q_DECLARE_LOGGING_CATEGORY(VehicleModelManagerLog)
 /// or relay outputs. Models are plain maps so the settings page can edit a copy and save it back whole:
 ///
 ///     { name, room, cameras: [{ type, name, ip, user, password, mainUrl, secondaryUrl, audio }],
-///             buttons: [{ name, mode, resetOnDisarm, restoreOnArm, functions: [{ channel, kind: "pwm"|"gpio", value }] }],
+///             buttons: [{ name, onName, mode, resetOnDisarm, restoreOnArm, functions: [{ channel, kind: "pwm"|"gpio", value }] }],
 ///             motorTelemetry: { enabled, leftEsc, rightEsc, showTemperature, tempWarn, tempCrit, currentWarn, currentCrit },
 ///             battery: { enabled, emptyVoltage, fullVoltage } }
 ///
 /// resetOnDisarm: when the vehicle disarms, the button's PWM outputs go to 1000 and its relays to 0, and the button
 /// shows that (off, or the value of 1000 of a several-value button). restoreOnArm: when it arms again, a switch or
 /// several-value button goes back to what it had before the disarm, unless it was used meanwhile.
+///
+/// onName, when set, is what a switch button shows while on (name: while off), e.g. "Day" / "Thermal". A switch
+/// button with a relay (gpio) function shows what the vehicle reports for that relay (RELAY_STATUS), so it stays
+/// right after a reconnection or a command that did not arrive.
 ///
 /// battery, when enabled, sets the charge shown on the main screen from the voltage (empty = 0 %, full = 100 %) in
 /// place of the values entered in the battery menu.
@@ -174,6 +180,9 @@ private slots:
     void _activeJoystickChanged(Joystick *joystick);
     void _joystickModelButton(int buttonIndex, bool down);
     void _servoOutputsChanged(const QVector<int> &values);
+    void _mavlinkMessageReceived(const mavlink_message_t &message);
+    /// Switch buttons with a relay follow the relays the vehicle reports (bit n: relay n, as DO_SET_RELAY param1)
+    void _relayStatus(quint16 on, quint16 present);
     void _armedChanged(bool armed);
 
 private:
@@ -220,6 +229,7 @@ private:
     /// Per restoreOnArm button: what it had when the vehicle disarmed; dropped when the button is used before the arm
     QHash<int, DisarmedButton> _disarmedButtons;
     QHash<int, qint64> _stepChosenAt;   ///< Per "steps" button: when a value was chosen here (ms since epoch)
+    QHash<int, qint64> _toggledAt;      ///< Per switch button: when it was switched here (ms since epoch)
 
     /// A reported output this close to a step value counts as that step (microseconds)
     static constexpr int kStepTolerance = 40;

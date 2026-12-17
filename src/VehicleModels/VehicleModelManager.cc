@@ -215,6 +215,8 @@ QVariantMap modelFromExchange(const QJsonObject &exchange)
         }
         buttons.append(QVariantMap{
             {QStringLiteral("name"), button.value(QLatin1String("name")).toString()},
+            // NX only
+            {QStringLiteral("onName"), button.value(QLatin1String("onName")).toString()},
             {QStringLiteral("mode"), buttonMode(button.toVariantMap())},
             {QStringLiteral("resetOnDisarm"), button.value(QLatin1String("resetOnDisarm")).toBool()},
             {QStringLiteral("restoreOnArm"), button.value(QLatin1String("restoreOnArm")).toBool()},
@@ -291,6 +293,7 @@ QJsonObject modelToExchange(const QVariantMap &model)
         }
         buttons.append(QJsonObject{
             {QStringLiteral("name"), button.value(QStringLiteral("name")).toString()},
+            {QStringLiteral("onName"), button.value(QStringLiteral("onName")).toString()},
             {QStringLiteral("mode"), buttonMode(button)},
             {QStringLiteral("resetOnDisarm"), button.value(QStringLiteral("resetOnDisarm")).toBool()},
             {QStringLiteral("restoreOnArm"), button.value(QStringLiteral("restoreOnArm")).toBool()},
@@ -419,6 +422,7 @@ void VehicleModelManager::_activeVehicleChanged(Vehicle *vehicle)
         (void) disconnect(_activeVehicle->vehicleLinkManager(), nullptr, this, nullptr);
         (void) disconnect(_activeVehicle, &Vehicle::servoOutputsChanged, this, &VehicleModelManager::_servoOutputsChanged);
         (void) disconnect(_activeVehicle, &Vehicle::armedChanged, this, &VehicleModelManager::_armedChanged);
+        (void) disconnect(_activeVehicle, &Vehicle::mavlinkMessageReceived, this, &VehicleModelManager::_mavlinkMessageReceived);
     }
 
     _activeVehicle = vehicle;
@@ -429,6 +433,8 @@ void VehicleModelManager::_activeVehicleChanged(Vehicle *vehicle)
         // A button with several values shows the one the vehicle has on its output (e.g. 1500 after start)
         (void) connect(_activeVehicle, &Vehicle::servoOutputsChanged, this, &VehicleModelManager::_servoOutputsChanged);
         (void) connect(_activeVehicle, &Vehicle::armedChanged, this, &VehicleModelManager::_armedChanged);
+        // A switch button with a relay shows the relay as the vehicle reports it
+        (void) connect(_activeVehicle, &Vehicle::mavlinkMessageReceived, this, &VehicleModelManager::_mavlinkMessageReceived);
     }
 
     _updateActiveModel();
@@ -458,6 +464,7 @@ void VehicleModelManager::_updateActiveModel()
     _buttonStates.clear();
     _buttonSteps.clear();
     _stepChosenAt.clear();
+    _toggledAt.clear();
     _disarmedButtons.clear();
     emit activeModelChanged();
     emit buttonStatesChanged();
@@ -809,6 +816,8 @@ void VehicleModelManager::toggleButton(int buttonIndex)
     }
 
     const bool on = !((buttonIndex < _buttonStates.count()) && _buttonStates.at(buttonIndex).toBool());
+    // The vehicle's next relay report may still be from before this command
+    _toggledAt[buttonIndex] = QDateTime::currentMSecsSinceEpoch();
     for (const QVariant &functionVar : functions) {
         const QVariantMap function = functionVar.toMap();
         if (on) {
@@ -841,6 +850,45 @@ void VehicleModelManager::selectStep(int buttonIndex, int step)
     }
     _stepChosenAt[buttonIndex] = QDateTime::currentMSecsSinceEpoch();
     _setButtonState(buttonIndex, step != 0, step);
+}
+
+void VehicleModelManager::_mavlinkMessageReceived(const mavlink_message_t &message)
+{
+    if (message.msgid != MAVLINK_MSG_ID_RELAY_STATUS) {
+        return;
+    }
+    mavlink_relay_status_t status{};
+    mavlink_msg_relay_status_decode(&message, &status);
+    _relayStatus(status.on, status.present);
+}
+
+void VehicleModelManager::_relayStatus(quint16 on, quint16 present)
+{
+    const QVariantList buttons = _activeModel.value(QStringLiteral("buttons")).toList();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (int buttonIndex = 0; buttonIndex < buttons.count(); buttonIndex++) {
+        const QVariantMap button = buttons.at(buttonIndex).toMap();
+        if ((buttonMode(button) != QLatin1String("toggle")) || ((now - _toggledAt.value(buttonIndex, 0)) < kStepReportDelayMs)) {
+            continue;
+        }
+        // The first relay of the button that the vehicle reports decides: on when it is at the button's on value
+        const QVariantList functions = button.value(QStringLiteral("functions")).toList();
+        for (const QVariant &functionVar : functions) {
+            const QVariantMap function = functionVar.toMap();
+            const int relay = function.value(QStringLiteral("channel")).toInt();
+            if ((function.value(QStringLiteral("kind")).toString() != QLatin1String("gpio")) || (relay < 0) || (relay > 15) ||
+                !(present & (1u << relay))) {
+                continue;
+            }
+            const bool relayOn = (on & (1u << relay)) != 0;
+            const bool buttonOn = relayOn == (function.value(QStringLiteral("value")).toInt() != 0);
+            const bool shownOn = (buttonIndex < _buttonStates.count()) && _buttonStates.at(buttonIndex).toBool();
+            if (buttonOn != shownOn) {
+                _setButtonState(buttonIndex, buttonOn, 0);
+            }
+            break;
+        }
+    }
 }
 
 void VehicleModelManager::_servoOutputsChanged(const QVector<int> &values)

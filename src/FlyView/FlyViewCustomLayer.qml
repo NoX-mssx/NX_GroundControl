@@ -167,7 +167,8 @@ Item {
                         id:                 modelButtonLabel
                         anchors.centerIn:   parent
                         visible:            !modelButton._steps
-                        text:               modelButton.modelData.name
+                        // A switch may name its on state ("Thermal" against "Day")
+                        text:               (modelButton._on && (modelButton.modelData.onName ?? "") !== "") ? modelButton.modelData.onName : modelButton.modelData.name
                         color:              modelButton._on ? _root._accentText : qgcPal.text
                         font.weight:        Font.ExtraBold
                     }

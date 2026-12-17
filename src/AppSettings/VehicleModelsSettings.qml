@@ -991,6 +991,28 @@ Rectangle {
                             }
                         }
 
+                        // A switch can name both states, e.g. "Day" / "Thermal"; with a GPIO (relay) function it
+                        // shows the state the vehicle reports for that relay
+                        ColumnLayout {
+                            Layout.fillWidth:   true
+                            spacing:            0
+                            visible:            buttonGroup.modelData.mode !== "momentary" && buttonGroup.modelData.mode !== "steps"
+
+                            QGCTextField {
+                                Layout.fillWidth:   true
+                                text:               buttonGroup.modelData.onName ?? ""
+                                placeholderText:    qsTr("Name when on (optional)")
+                                onTextEdited:       buttonGroup.button.onName = text
+                            }
+                            QGCLabel {
+                                Layout.fillWidth:   true
+                                wrapMode:           Text.WordWrap
+                                color:              qgcPal.colorGrey
+                                font.pointSize:     ScreenTools.smallFontPointSize
+                                text:               qsTr("Shown instead of the name while the button is on. A GPIO function follows the relay as the vehicle reports it (RELAY_STATUS): the GPIO channel is the relay number of DO_SET_RELAY, from 0.")
+                            }
+                        }
+
                         QGCCheckBox {
                             text:       qsTr("On disarm: PWM to 1000, GPIO to 0")
                             checked:    buttonGroup.modelData.resetOnDisarm === true
