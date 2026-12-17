@@ -502,10 +502,62 @@ AudioDecoding whepAudioDecoding(const gchar* encoding)
     return {nullptr, nullptr};
 }
 
+// H.265 over WebRTC (a server whose camera sends H.265): rtph265depay → h265parse → H.265 byte-stream, made when the
+// pad comes. The bin's output pad, made up front for the H.264 chain, is pointed at it before any data flows, so the
+// decoder downstream (decodebin3) gets H.265 from the first caps on. Once per bin; the H.264 chain stays unused.
+bool linkWhepH265Pad(GstPad* pad, GstElement* h264Depay)
+{
+    GstElement* const bin = GST_ELEMENT(gst_element_get_parent(h264Depay));
+    if (!bin) {
+        return false;
+    }
+    bool linked = false;
+    GstPad* output = gst_element_get_static_pad(bin, "src");
+    GstPad* h264Sink = gst_element_get_static_pad(h264Depay, "sink");
+    const bool free = output && GST_IS_GHOST_PAD(output) && h264Sink && !gst_pad_is_linked(h264Sink) &&
+                      !g_object_get_data(G_OBJECT(bin), "qgc-whep-h265");
+    GstElement* depay = free ? gst_element_factory_make("rtph265depay", nullptr) : nullptr;
+    GstElement* parser = free ? gst_element_factory_make("h265parse", nullptr) : nullptr;
+    GstElement* filter = free ? gst_element_factory_make("capsfilter", nullptr) : nullptr;
+    if (depay && parser && filter) {
+        g_object_set(parser, "config-interval", -1, nullptr);
+        GstCaps* caps = gst_caps_from_string("video/x-h265,stream-format=byte-stream,alignment=au");
+        g_object_set(filter, "caps", caps, nullptr);
+        gst_clear_caps(&caps);
+        g_object_set_data(G_OBJECT(bin), "qgc-whep-h265", GINT_TO_POINTER(1));
+        gst_bin_add_many(GST_BIN(bin), depay, parser, filter, nullptr);
+        if (gst_element_link_many(depay, parser, filter, nullptr)) {
+            (void) gst_element_sync_state_with_parent(filter);
+            (void) gst_element_sync_state_with_parent(parser);
+            (void) gst_element_sync_state_with_parent(depay);
+            GstPad* filterSrc = gst_element_get_static_pad(filter, "src");
+            GstPad* depaySink = gst_element_get_static_pad(depay, "sink");
+            linked = filterSrc && depaySink && gst_ghost_pad_set_target(GST_GHOST_PAD(output), filterSrc) &&
+                     (gst_pad_link(pad, depaySink) == GST_PAD_LINK_OK);
+            gst_clear_object(&filterSrc);
+            gst_clear_object(&depaySink);
+        } else {
+            qCCritical(GstSourceFactoryLog) << "gst_element_link_many(rtph265depay, h265parse, capsfilter) failed";
+        }
+    } else {
+        // Not added to the bin: dropped here
+        gst_clear_object(&depay);
+        gst_clear_object(&parser);
+        gst_clear_object(&filter);
+        if (free) {
+            qCCritical(GstSourceFactoryLog) << "WHEP H.265 chain: rtph265depay, h265parse or capsfilter missing";
+        }
+    }
+    gst_clear_object(&h264Sink);
+    gst_clear_object(&output);
+    gst_object_unref(bin);
+    return linked;
+}
+
 // webrtcbin "pad-added". Each pad is linked as it appears, since data on an unlinked pad stops webrtcbin's stream
-// with "Internal data stream error" (not-linked): H.264 video to the video chain, Opus and G.711 audio to the audio
-// branch when the camera audio is on, and anything else to a fakesink (a second video pad, audio that is off or of
-// another format, a pad without media).
+// with "Internal data stream error" (not-linked): H.264 video to the video chain, H.265 video to a chain made for it,
+// Opus and G.711 audio to the audio branch when the camera audio is on, and anything else to a fakesink (a second
+// video pad, audio that is off or of another format, a pad without media).
 void linkWhepPad([[maybe_unused]] GstElement* webrtc, GstPad* pad, gpointer data)
 {
     const auto* ctx = static_cast<const DynamicLinkContext*>(data);
@@ -535,6 +587,10 @@ void linkWhepPad([[maybe_unused]] GstElement* webrtc, GstPad* pad, gpointer data
             target = "H.264 video chain";
         }
         gst_clear_object(&depaySink);
+    } else if ((g_strcmp0(media, "video") == 0) && (g_ascii_strcasecmp(encoding ? encoding : "", "H265") == 0)) {
+        if (linkWhepH265Pad(pad, ctx->binParser)) {
+            target = "H.265 video chain";
+        }
     } else if ((g_strcmp0(media, "audio") == 0) && ctx->config.audio && knownFormat) {
         const AudioDecoding decoding = whepAudioDecoding(encoding);
         if (decoding.head) {

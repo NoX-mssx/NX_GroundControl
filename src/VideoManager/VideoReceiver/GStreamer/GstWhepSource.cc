@@ -59,6 +59,8 @@ constexpr const char* kContextKey = "qgc-whep-context";
 
 /// What the receiver may get from MediaMTX. Several H.264 profiles are offered because the server matches the
 /// profile of the offer against its own (42e01f, as browsers offer); level-asymmetry-allowed takes any level.
+/// H.265 last: a server whose stream is H.265 refuses an offer without it ("codecs not supported by client"),
+/// and a server with H.264 answers H.264 as before.
 constexpr const char* kVideoCaps =
     "application/x-rtp,media=video,encoding-name=H264,clock-rate=90000,payload=96,packetization-mode=(string)1,"
     "profile-level-id=(string)42e01f,level-asymmetry-allowed=(string)1,rtcp-fb-nack-pli=(boolean)true;"
@@ -67,7 +69,8 @@ constexpr const char* kVideoCaps =
     "application/x-rtp,media=video,encoding-name=H264,clock-rate=90000,payload=98,packetization-mode=(string)1,"
     "profile-level-id=(string)4d001f,level-asymmetry-allowed=(string)1,rtcp-fb-nack-pli=(boolean)true;"
     "application/x-rtp,media=video,encoding-name=H264,clock-rate=90000,payload=99,packetization-mode=(string)1,"
-    "profile-level-id=(string)640032,level-asymmetry-allowed=(string)1,rtcp-fb-nack-pli=(boolean)true";
+    "profile-level-id=(string)640032,level-asymmetry-allowed=(string)1,rtcp-fb-nack-pli=(boolean)true;"
+    "application/x-rtp,media=video,encoding-name=H265,clock-rate=90000,payload=100,rtcp-fb-nack-pli=(boolean)true";
 /// G.711 from a Raspberry camera, Opus later; AAC cannot travel over WebRTC.
 constexpr const char* kAudioCaps =
     "application/x-rtp,media=audio,encoding-name=OPUS,clock-rate=48000,payload=111,encoding-params=(string)2,"

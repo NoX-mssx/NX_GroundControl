@@ -25,7 +25,7 @@ namespace {
 std::atomic_bool g_externalPluginLoaderFailed = false;
 
 // WebRTC trace after a WHEP error (traceWhepAfterError): these categories at INFO, for this long after the last error
-constexpr const char* kWhepTraceCategories[] = {"webrtcbin", "rtph264depay", "h264parse"};
+constexpr const char* kWhepTraceCategories[] = {"webrtcbin", "rtph264depay", "h264parse", "rtph265depay", "h265parse"};
 constexpr int kWhepTraceMs = 60000;
 
 // Read by qtGstLog on every message without the lock
@@ -236,7 +236,7 @@ void traceWhepAfterError()
             g_whepTraceOn = true;
             qCWarning(GStreamerLoggingLog).noquote()
                 << QStringLiteral(
-                       "WHEP: GStreamer trace on (webrtcbin:4,rtph264depay:4,h264parse:4) until %1 s after "
+                       "WHEP: GStreamer trace on (webrtcbin, H.264/H.265 depayloaders and parsers at level 4) until %1 s after "
                        "the last error")
                        .arg(kWhepTraceMs / 1000);
         }
