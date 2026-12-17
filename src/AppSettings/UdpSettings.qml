@@ -30,7 +30,13 @@ ColumnLayout {
             focus:                  true
             Layout.preferredWidth:  _secondColumnWidth
             inputMethodHints:       Qt.ImhFormattedNumbersOnly
-            onTextChanged:          { if (subEditConfig) subEditConfig.localPort = parseInt(portField.text) }
+            // An emptied field (while typing) is no port: 0 to 65535 only, 0 being any free port
+            onTextChanged: {
+                const port = parseInt(portField.text)
+                if (subEditConfig && !isNaN(port) && port >= 0 && port <= 65535) {
+                    subEditConfig.localPort = port
+                }
+            }
         }
     }
 

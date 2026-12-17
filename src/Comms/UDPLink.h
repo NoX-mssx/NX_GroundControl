@@ -5,6 +5,7 @@
 
 #include <QtCore/QByteArray>
 #include <QtCore/QList>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QMutex>
 #include <QtCore/QString>
 #include <QtNetwork/QHostAddress>
@@ -141,6 +142,12 @@ private:
     std::atomic<bool> _isConnected{false};
     bool _errorEmitted = false;
     QSet<QHostAddress> _localAddresses;
+    /// NX: a server name that did not resolve when connecting (a VPN such as Pritunl still coming up) is looked up
+    /// again in the background while the link is up, at most every kResolveRetryMs
+    void _retryUnresolvedHosts();
+    QElapsedTimer _resolveRetry;
+    int _resolving = 0;
+    static constexpr qint64 kResolveRetryMs = 5000;
 
     static const QHostAddress _multicastGroup;
 };

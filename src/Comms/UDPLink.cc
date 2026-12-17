@@ -395,6 +395,8 @@ void UDPWorker::writeData(const QByteArray &data)
         return;
     }
 
+    _retryUnresolvedHosts();
+
     QMutexLocker locker(&_sessionTargetsMutex);
 
     // Send to all manually targeted systems
@@ -419,6 +421,38 @@ void UDPWorker::writeData(const QByteArray &data)
     locker.unlock();
 
     emit dataSent(data);
+}
+
+void UDPWorker::_retryUnresolvedHosts()
+{
+    if ((_resolving > 0) || (_resolveRetry.isValid() && (_resolveRetry.elapsed() < kResolveRetryMs))) {
+        return;
+    }
+    _resolveRetry.start();
+    for (const std::shared_ptr<UDPClient> &target : _udpConfig->targetHosts()) {
+        if (target->hostname.isEmpty() || !target->address.isNull() || !QHostAddress(target->hostname).isNull()) {
+            continue;
+        }
+        _resolving++;
+        const std::weak_ptr<UDPClient> weakTarget = target;
+        // Answered in this worker's thread, where the targets are used
+        (void) QHostInfo::lookupHost(target->hostname, this, [this, weakTarget](const QHostInfo &info) {
+            _resolving--;
+            const std::shared_ptr<UDPClient> target = weakTarget.lock();
+            if (!target || !target->address.isNull() || (info.error() != QHostInfo::NoError)) {
+                return;
+            }
+            const QList<QHostAddress> addresses = info.addresses();
+            for (const QHostAddress &address : addresses) {
+                if (address.protocol() == QAbstractSocket::IPv4Protocol) {
+                    target->address = address;
+                    qCWarning(UDPLinkLog) << "Resolved host" << target->hostname << "to" << address.toString()
+                                          << "- sending to it now";
+                    break;
+                }
+            }
+        });
+    }
 }
 
 void UDPWorker::_onSocketConnected()
