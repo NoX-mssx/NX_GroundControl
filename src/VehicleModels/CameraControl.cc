@@ -161,6 +161,30 @@ QString xmlText(const QByteArray &xml, QLatin1String localName, QLatin1String pa
 }
 
 /// Value of an attribute of the first element with the given local name.
+/// A service address the camera reports (its own IP and port) with the scheme, host and port NX reached it on: behind
+/// a port forward (a board passing host:2222 to the camera's port 80) the camera's own address cannot be reached
+QUrl reachableServiceUrl(const QString &reported, const QUrl &device)
+{
+    QUrl url(reported.trimmed());
+    if (url.isValid() && !url.isEmpty() && device.isValid()) {
+        url.setScheme(device.scheme());
+        url.setHost(device.host());
+        url.setPort(device.port());
+    }
+    return url;
+}
+
+/// The camera address of a vehicle model as host[:port]: http:// and a trailing path, if entered, are dropped
+QString cameraHost(const QString &entered)
+{
+    const QString text = entered.trimmed();
+    if (!text.contains(QLatin1String("://"))) {
+        return text.section(QLatin1Char('/'), 0, 0);
+    }
+    const QUrl url(text);
+    return (url.port() > 0) ? QStringLiteral("%1:%2").arg(url.host()).arg(url.port()) : url.host();
+}
+
 QString xmlAttribute(const QByteArray &xml, QLatin1String localName, QLatin1String attribute)
 {
     QXmlStreamReader reader(xml);
@@ -244,15 +268,17 @@ QByteArray CameraControl::passwordDigest(const QByteArray &nonce, const QByteArr
 
 void CameraControl::run(const QVariantMap &camera, const QString &command)
 {
+    const QString type = camera.value(QStringLiteral("type")).toString();
+    const QString entered = camera.value(QStringLiteral("ip")).toString().trimmed();
     const Camera target{
         camera.value(QStringLiteral("name")).toString(),
-        camera.value(QStringLiteral("ip")).toString().trimmed(),
+        // The board API address stays a full https:// address; a camera's is host[:port]
+        (type == QLatin1String(kTrgnType)) ? entered : cameraHost(entered),
         camera.value(QStringLiteral("user")).toString(),
         camera.value(QStringLiteral("password")).toString(),
     };
     const Job job{QStringLiteral("%1: %2").arg(target.name, commandLabel(command)), target.host, command};
 
-    const QString type = camera.value(QStringLiteral("type")).toString();
     _begin();
     if (target.host.isEmpty()) {
         const bool boardApi = (type == QLatin1String(kTrgnType));
@@ -781,9 +807,9 @@ void CameraControl::_onvifSetIrCutFilter(const Camera &camera, qint64 clockOffse
         "<GetCapabilities xmlns=\"http://www.onvif.org/ver10/device/wsdl\"><Category>All</Category></GetCapabilities>");
 
     _soap(camera, deviceUrl, capabilitiesRequest, true, clockOffsetSecs,
-          [this, camera, clockOffsetSecs, day, job](bool ok, const QByteArray &body) {
-        const QUrl mediaUrl(xmlText(body, QLatin1String("XAddr"), QLatin1String("Media")));
-        const QUrl imagingUrl(xmlText(body, QLatin1String("XAddr"), QLatin1String("Imaging")));
+          [this, camera, clockOffsetSecs, day, job, deviceUrl](bool ok, const QByteArray &body) {
+        const QUrl mediaUrl = reachableServiceUrl(xmlText(body, QLatin1String("XAddr"), QLatin1String("Media")), deviceUrl);
+        const QUrl imagingUrl = reachableServiceUrl(xmlText(body, QLatin1String("XAddr"), QLatin1String("Imaging")), deviceUrl);
         if (!ok || !mediaUrl.isValid() || mediaUrl.isEmpty() || !imagingUrl.isValid() || imagingUrl.isEmpty()) {
             const QString fault = xmlText(body, QLatin1String("Text"));
             _finish(job, false, fault.isEmpty() ? tr("the camera did not report its imaging service") : fault);

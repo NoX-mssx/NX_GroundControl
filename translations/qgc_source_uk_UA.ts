@@ -24175,6 +24175,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Shown instead of the name while the button is on. A GPIO function follows the relay as the vehicle reports it (RELAY_STATUS): the GPIO channel is the relay number of DO_SET_RELAY, from 0.</source>
       <translation>Показується замість назви, поки кнопку ввімкнено. GPIO-функція показує реле так, як його повідомляє борт (RELAY_STATUS): канал GPIO — номер реле в DO_SET_RELAY, починаючи з 0.</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>IP address, or host:port when the camera's web/ONVIF port is forwarded</source>
+      <translation>IP-адреса, або хост:порт, якщо веб/ONVIF-порт камери прокинуто</translation>
+    </message>
   </context>
   <context>
     <name>VehicleRotationCal</name>

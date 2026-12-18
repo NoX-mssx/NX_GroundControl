@@ -1276,7 +1276,14 @@ QVariantMap VehicleModelManager::cameraUrls(const QString &type, const QString &
             credentials += QLatin1Char('@');
         }
 
-        const QString base = QStringLiteral("rtsp://%1%2:554").arg(credentials, ip);
+        // RTSP is on 554 of the camera's host: a port entered with it is the control port (ONVIF, web)
+        QString host = ip.trimmed();
+        if (host.contains(QLatin1String("://"))) {
+            host = QUrl(host).host();
+        } else if (host.count(QLatin1Char(':')) == 1) {
+            host = host.section(QLatin1Char(':'), 0, 0);
+        }
+        const QString base = QStringLiteral("rtsp://%1%2:554").arg(credentials, host);
         urls[QStringLiteral("mainUrl")] = base + QString::fromLatin1(cameraType.mainPath);
         urls[QStringLiteral("secondaryUrl")] = base + QString::fromLatin1(cameraType.secondaryPath);
         break;

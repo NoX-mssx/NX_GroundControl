@@ -762,7 +762,7 @@ Rectangle {
                                 QGCTextField {
                                     Layout.fillWidth:   true
                                     text:               cameraGroup.modelData.ip
-                                    placeholderText:    cameraGroup.boardApi ? qsTr("Board API address (https://192.168.3.1:3000)") : qsTr("IP address")
+                                    placeholderText:    cameraGroup.boardApi ? qsTr("Board API address (https://192.168.3.1:3000)") : qsTr("IP address, or host:port when the camera's web/ONVIF port is forwarded")
                                     onTextEdited:       cameraGroup.camera.ip = text
                                     onEditingFinished:  root._fillCameraUrls(cameraGroup.camera)
                                 }
