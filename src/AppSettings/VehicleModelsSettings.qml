@@ -25,7 +25,7 @@ Rectangle {
 
     function _blankModel() {
         return { name: "", cameras: [], buttons: [], motorTelemetry: _blankMotorTelemetry(), battery: _blankBattery(),
-                 rcControl: _blankRcControl(), panel: { rows: [], effects: [] } }
+                 rcControl: _blankRcControl(), panel: { rows: [], effects: [] }, speed: _blankSpeed() }
     }
 
     // A row of the panel on the main screen: a timer counting down from seconds, a stopwatch or a text, started
@@ -89,6 +89,11 @@ Rectangle {
         return { enabled: false, leftEsc: 1, rightEsc: 2, showTemperature: true, tempWarn: 0, tempCrit: 0, currentWarn: 0, currentCrit: 0 }
     }
 
+    // Speed on the main screen from GPS, or from the motor revolutions by the vehicle's speed profile
+    function _blankSpeed() {
+        return { source: "gps", profileName: "", kmhPer1000Rpm: 0 }
+    }
+
     function _blankCamera() {
         return { type: VehicleModelManager.cameraTypes[0], name: "", ip: "", user: "", password: "",
                  mainUrl: "", secondaryUrl: "", audio: false, microphone: false, talkUrl: "" }
@@ -115,6 +120,7 @@ Rectangle {
             copy.motorTelemetry = Object.assign(_blankMotorTelemetry(), copy.motorTelemetry || {})
             copy.battery = Object.assign(_blankBattery(), copy.battery || {})
             copy.rcControl = Object.assign(_blankRcControl(), copy.rcControl || {})
+            copy.speed = Object.assign(_blankSpeed(), copy.speed || {})
             copy.panel = { rows: (copy.panel && copy.panel.rows) || [], effects: (copy.panel && copy.panel.effects) || [] }
             _edit = copy
         } else {
@@ -126,6 +132,10 @@ Rectangle {
     function _save() {
         if (_edit.battery && _edit.battery.enabled && !_batteryRangeValid(_edit.battery)) {
             _errorText = qsTr("Battery: the full voltage must be higher than the empty voltage.")
+            return
+        }
+        if (_edit.speed && _edit.speed.source === "motors" && !(_edit.speed.kmhPer1000Rpm > 0)) {
+            _errorText = qsTr("Speed: enter the km/h at 1000 motor rpm of the speed profile, or choose By GPS.")
             return
         }
         _errorText = VehicleModelManager.saveModel(_originalName, _edit)
@@ -1443,6 +1453,73 @@ Rectangle {
                             validator:              IntValidator { bottom: 0; top: 650 }
                             onTextEdited:           motorGroup.telemetry.currentCrit = parseInt(text) || 0
                         }
+                    }
+                }
+
+                // Speed: from GPS, or from the motor revolutions (ESC telemetry) by the vehicle's own speed profile
+                SettingsGroupLayout {
+                    id:                 speedGroup
+                    Layout.fillWidth:   true
+                    Layout.topMargin:   _margins * 0.5
+                    heading:            qsTr("Speed")
+                    headingDescription: qsTr("Where the speed on the main screen comes from. GPS can be jammed or spoofed and then shows a wrong speed (a standing vehicle at 200 km/h); the vehicle's speed profile works it out from the motor revolutions of the ESC telemetry instead. Set here, it is used for this vehicle on every computer.")
+
+                    property var speed: root._edit.speed || root._blankSpeed()
+                    // Field edits change the object in place, which bindings do not see; counting them re-checks
+                    property int  edits:        0
+                    readonly property bool fromMotors:      { edits; return speed.source === "motors" }
+                    readonly property string profileLabel:  { edits; return speed.profileName ? speed.profileName : qsTr("Vehicle speed profile") }
+
+                    GridLayout {
+                        columns:        2
+                        columnSpacing:  ScreenTools.defaultFontPixelWidth * 2
+                        rowSpacing:     ScreenTools.defaultFontPixelHeight * 0.3
+
+                        QGCLabel { text: qsTr("Speed source") }
+                        QGCComboBox {
+                            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 28
+                            model:                  [ qsTr("By GPS"), speedGroup.profileLabel ]
+                            currentIndex:           speedGroup.fromMotors ? 1 : 0
+                            // Renaming the profile replaces the list, which resets the choice shown
+                            onModelChanged:         currentIndex = Qt.binding(function() { return speedGroup.fromMotors ? 1 : 0 })
+                            onActivated: (sourceIndex) => {
+                                root._edit.speed = speedGroup.speed
+                                root._edit.speed.source = (sourceIndex === 1) ? "motors" : "gps"
+                                root._refresh()
+                            }
+                        }
+
+                        QGCLabel { text: qsTr("Profile name") }
+                        QGCTextField {
+                            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 28
+                            text:                   speedGroup.speed.profileName || ""
+                            placeholderText:        qsTr("e.g. the vehicle type")
+                            onTextEdited: {
+                                speedGroup.speed.profileName = text.trim()
+                                speedGroup.edits++
+                            }
+                        }
+
+                        QGCLabel { text: qsTr("km/h at 1000 motor rpm") }
+                        QGCTextField {
+                            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
+                            text:                   speedGroup.speed.kmhPer1000Rpm > 0 ? String(speedGroup.speed.kmhPer1000Rpm) : ""
+                            placeholderText:        qsTr("not set")
+                            validator:              RegularExpressionValidator { regularExpression: /^[0-9]{0,4}([.,][0-9]{0,3})?$/ }
+                            onTextEdited: {
+                                const value = parseFloat(text.replace(",", "."))
+                                speedGroup.speed.kmhPer1000Rpm = (isNaN(value) || value < 0) ? 0 : value
+                                speedGroup.edits++
+                            }
+                        }
+                    }
+
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        wrapMode:           Text.WordWrap
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                        color:              qgcPal.colorGrey
+                        text:               qsTr("The speed is the average of the motors that report revolutions. To find the number: on a trip with good GPS, the GPS speed in km/h x 1000 / the motor rpm.")
                     }
                 }
 

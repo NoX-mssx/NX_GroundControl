@@ -24180,6 +24180,61 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>IP address, or host:port when the camera's web/ONVIF port is forwarded</source>
       <translation>IP-адреса, або хост:порт, якщо веб/ONVIF-порт камери прокинуто</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed</source>
+      <translation>Швидкість</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Where the speed on the main screen comes from. GPS can be jammed or spoofed and then shows a wrong speed (a standing vehicle at 200 km/h); the vehicle's speed profile works it out from the motor revolutions of the ESC telemetry instead. Set here, it is used for this vehicle on every computer.</source>
+      <translation>Звідки береться швидкість на головному екрані. GPS можуть глушити або підміняти, і тоді він показує хибну швидкість (борт стоїть — 200 км/год); профіль швидкості борту натомість рахує її за обертами моторів із телеметрії ESC. Задане тут діє для цього борту на всіх комп'ютерах.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Vehicle speed profile</source>
+      <translation>Профіль швидкості борту</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed source</source>
+      <translation>Джерело швидкості</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>By GPS</source>
+      <translation>За GPS</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Profile name</source>
+      <translation>Назва профілю</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>e.g. the vehicle type</source>
+      <translation>наприклад, тип борту</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>km/h at 1000 motor rpm</source>
+      <translation>км/год на 1000 об/хв мотора</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>not set</source>
+      <translation>не задано</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>The speed is the average of the motors that report revolutions. To find the number: on a trip with good GPS, the GPS speed in km/h x 1000 / the motor rpm.</source>
+      <translation>Швидкість — середнє за моторами, що повідомляють оберти. Як знайти число: у поїздці з нормальним GPS — швидкість GPS у км/год × 1000 / оберти мотора.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed: enter the km/h at 1000 motor rpm of the speed profile, or choose By GPS.</source>
+      <translation>Швидкість: вкажіть км/год на 1000 об/хв мотора для профілю швидкості або виберіть «За GPS».</translation>
+    </message>
   </context>
   <context>
     <name>VehicleRotationCal</name>

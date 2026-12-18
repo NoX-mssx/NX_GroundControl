@@ -453,14 +453,24 @@ Item {
             color:                      _root._glassColor
             border.color:               _root._glassBorder
 
+            // The vehicle model's speed profile: the speed from the motor revolutions instead of GPS, which can be jammed
+            // or spoofed (a standing vehicle shown at 200 km/h); "--" while no motor controller reports
+            readonly property var  _speedProfile:       VehicleModelManager.activeModel.speed || ({})
+            readonly property bool _speedFromMotors:    _speedProfile.source === "motors" && _speedProfile.kmhPer1000Rpm > 0
+
             // Shown at the dish (GPS source STARLINK, or Auto without a fix): the dish's speed, 0 while it gives none
             readonly property real _speedValue: {
+                if (_speedFromMotors) {
+                    const rpm = MotorTelemetryMonitor.wheelRpm
+                    return rpm < 0 ? NaN : QGroundControl.unitsConversion.metersSecondToAppSettingsSpeedUnits(
+                                               rpm * _speedProfile.kmhPer1000Rpm / 1000 / 3.6)
+                }
                 if (StarlinkPosition.speedFromDish) {
                     return QGroundControl.unitsConversion.metersSecondToAppSettingsSpeedUnits(StarlinkPosition.dishSpeed)
                 }
                 return _root._activeVehicle ? _root._activeVehicle.groundSpeed.value : 0
             }
-            readonly property int _speed: (_root._activeVehicle || AdminWatch.active) ?
+            readonly property int _speed: ((_root._activeVehicle || AdminWatch.active) && !isNaN(_speedValue)) ?
                                               Math.min(999, Math.max(0, Math.round(_speedValue))) : -1
 
             TextMetrics {
@@ -486,7 +496,7 @@ Item {
                 QGCLabel {
                     id:                     speedUnits
                     anchors.verticalCenter: parent.verticalCenter
-                    text:                   _root._activeVehicle ? _root._activeVehicle.groundSpeed.units
+                    text:                   (_root._activeVehicle && !parent.parent._speedFromMotors) ? _root._activeVehicle.groundSpeed.units
                                                                  : QGroundControl.unitsConversion.appSettingsSpeedUnitsString
                     color:                  qgcPal.colorGrey
                 }

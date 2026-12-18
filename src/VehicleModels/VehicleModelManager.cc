@@ -229,9 +229,10 @@ QVariantMap modelFromExchange(const QJsonObject &exchange)
         {QString::fromLatin1(kCamerasKey), cameras},
         {QStringLiteral("buttons"), buttons},
     };
-    // NX only: files from Nova have no motor telemetry, battery, control or panel block
+    // NX only: files from Nova have no motor telemetry, battery, control, panel or speed block
     for (const QString &key :
-         {QStringLiteral("motorTelemetry"), QStringLiteral("battery"), QStringLiteral("rcControl"), QStringLiteral("panel")}) {
+         {QStringLiteral("motorTelemetry"), QStringLiteral("battery"), QStringLiteral("rcControl"), QStringLiteral("panel"),
+          QStringLiteral("speed")}) {
         if (exchange.contains(key)) {
             model.insert(key, exchange.value(key).toObject().toVariantMap());
         }
@@ -307,7 +308,8 @@ QJsonObject modelToExchange(const QVariantMap &model)
         {QStringLiteral("buttonsArray"), buttons},
     };
     for (const QString &key :
-         {QStringLiteral("motorTelemetry"), QStringLiteral("battery"), QStringLiteral("rcControl"), QStringLiteral("panel")}) {
+         {QStringLiteral("motorTelemetry"), QStringLiteral("battery"), QStringLiteral("rcControl"), QStringLiteral("panel"),
+          QStringLiteral("speed")}) {
         if (model.contains(key)) {
             exchange.insert(key, QJsonObject::fromVariantMap(model.value(key).toMap()));
         }

@@ -41,6 +41,9 @@ class MotorTelemetryMonitor : public QObject
     Q_PROPERTY(int          level       READ level      NOTIFY stateChanged)
     /// The model shows the controller temperature (off for controllers that report none): no readout and no alarms
     Q_PROPERTY(bool         showTemperature READ showTemperature NOTIFY configChanged)
+    /// Motor revolutions per minute for the speed from the motors (the speed profile of a vehicle model): the average
+    /// of every controller that reports, whatever the model shows; -1 while none reports
+    Q_PROPERTY(double       wheelRpm    READ wheelRpm   NOTIFY wheelRpmChanged)
 
 public:
     explicit MotorTelemetryMonitor(QObject *parent = nullptr);
@@ -53,10 +56,12 @@ public:
     QVariantList alerts() const { return _alerts; }
     int level() const { return _level; }
     bool showTemperature() const { return _config.value(QStringLiteral("showTemperature"), true).toBool(); }
+    double wheelRpm() const { return _wheelRpm; }
 
 signals:
     void configChanged();
     void stateChanged();
+    void wheelRpmChanged();
     /// A controller reported more errors than before; @p side "left" or "right"
     void errorCountIncreased(const QString &side, int added, int total);
 
@@ -103,6 +108,7 @@ private:
     QVariantList _motors;
     QVariantList _alerts;
     int _level = 0;
+    double _wheelRpm = -1;
 
     /// Telemetry comes every 0.1-1 s; a reading this old is not shown any more
     static constexpr qint64 kStaleMs = 4000;

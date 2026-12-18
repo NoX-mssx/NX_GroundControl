@@ -3,6 +3,7 @@
 #include "Vehicle.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 MotorTelemetryMonitor::MotorTelemetryMonitor(QObject *parent)
     : QObject(parent)
@@ -193,6 +194,28 @@ int MotorTelemetryMonitor::_levelWithHysteresis(double value, double warn, doubl
 
 void MotorTelemetryMonitor::_evaluate()
 {
+    // The revolutions for the speed from the motors, from every controller that reports. A slot of the message with no
+    // controller behind it (no voltage, current or revolutions) is left out, so two motors are not averaged with zeros.
+    double rpmSum = 0;
+    int rpmCount = 0;
+    bool anyStatus = false;
+    for (auto it = _escs.cbegin(); it != _escs.cend(); ++it) {
+        const Esc &esc = it.value();
+        if (!_fresh(esc.statusAt)) {
+            continue;
+        }
+        anyStatus = true;
+        if ((esc.voltage > 0) || (esc.current > 0) || (esc.rpm != 0)) {
+            rpmSum += std::abs(esc.rpm);
+            rpmCount++;
+        }
+    }
+    const double wheelRpm = (rpmCount > 0) ? (rpmSum / rpmCount) : (anyStatus ? 0.0 : -1.0);
+    if (wheelRpm != _wheelRpm) {
+        _wheelRpm = wheelRpm;
+        emit wheelRpmChanged();
+    }
+
     QVariantList motors;
     QVariantList alerts;
     int level = 0;
