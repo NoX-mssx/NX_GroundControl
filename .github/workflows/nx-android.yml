@@ -226,6 +226,22 @@ jobs:
             adb shell pidof com.nxrover.admin > "${RUNNER_TEMP}/emu/pid.txt" 2>&1 || echo "not running" > "${RUNNER_TEMP}/emu/pid.txt"
             adb logcat -d > "${RUNNER_TEMP}/emu/logcat.txt" 2>&1 || true
 
+      # The screenshots (scaled down) and the app's part of the log, also printed into this log
+      - name: Print emulator results
+        if: ${{ always() && matrix.emulator }}
+        run: |
+          cd "${RUNNER_TEMP}/emu" 2>/dev/null || exit 0
+          echo "== install"; cat install.txt 2>/dev/null; echo "== pid"; cat pid.txt 2>/dev/null
+          python3 -m pip install --quiet --user pillow > /dev/null 2>&1 || true
+          for f in screen-*.png; do
+            [ -s "${f}" ] || continue
+            python3 -c "from PIL import Image; im = Image.open('${f}').convert('RGB'); im.thumbnail((1400, 1400)); im.save('${f%.png}.jpg', quality=80)" 2>/dev/null || cp "${f}" "${f%.png}.jpg"
+            echo "BEGIN-IMAGE ${f%.png}.jpg"; base64 -w 120 "${f%.png}.jpg"; echo "END-IMAGE"
+          done
+          echo "BEGIN-LOGCAT"
+          grep -iE "com\.nxrover|qt\.|qml|QGC|NX-Rover|AndroidRuntime|FATAL|libNX|signal [0-9]+|Abort" logcat.txt 2>/dev/null | tail -600
+          echo "END-LOGCAT"
+
       - name: Upload emulator screenshots and log
         if: ${{ always() && matrix.emulator }}
         uses: actions/upload-artifact@v7
