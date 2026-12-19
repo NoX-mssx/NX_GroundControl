@@ -1,0 +1,164 @@
+name: NX Android
+
+# The admin panel of NX Rover for an Android tablet: models, tunnels, rooms, operator access and operator video,
+# without connecting to or driving a vehicle. Built from the android-admin branch, or by hand.
+
+on:
+  push:
+    branches:
+      - android-admin
+    paths-ignore:
+      - 'docs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TYPE: Release
+  QT_ANDROID_ABIS: arm64-v8a
+  APK_NAME: NX-Rover-admin
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set Android SDK location
+        run: |
+          echo "ANDROID_SDK_ROOT=${RUNNER_TEMP}/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=${RUNNER_TEMP}/android-sdk" >> "$GITHUB_ENV"
+
+      - name: Build Setup (Android)
+        id: setup
+        uses: ./.github/actions/build-setup
+        with:
+          mode: android
+          qt-host: linux
+          qt-arch: linux_gcc_64
+          abis: ${{ env.QT_ANDROID_ABIS }}
+          build-type: ${{ env.BUILD_TYPE }}
+          cache-key-suffix: nx-admin
+          cpm-modules: ${{ runner.temp }}/build/cpm_modules
+
+      - name: Install host build dependencies
+        uses: ./.github/actions/install-dependencies
+
+      # A fixed signing key lets a new APK install over the old one and keep the tablet's data (its place as a room
+      # admin). Without the repository secrets every build is signed with a throwaway key: uninstall before updating.
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.NX_ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.NX_ANDROID_KEYSTORE_PASS }}
+        run: |
+          if [ -n "${KEYSTORE_B64}" ] && [ -n "${KEYSTORE_PASS}" ]; then
+            echo "${KEYSTORE_B64}" | base64 -d > "${RUNNER_TEMP}/nx.keystore"
+            {
+              echo "QT_ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/nx.keystore"
+              echo "QT_ANDROID_KEYSTORE_ALIAS=nxadmin"
+              echo "QT_ANDROID_KEYSTORE_STORE_PASS=${KEYSTORE_PASS}"
+              echo "QT_ANDROID_KEYSTORE_KEY_PASS=${KEYSTORE_PASS}"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::No NX_ANDROID_KEYSTORE_B64 / NX_ANDROID_KEYSTORE_PASS secrets: signing with a throwaway key"
+            keytool -genkey -v \
+              -keystore "${RUNNER_TEMP}/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=NX Rover Debug,O=NX Rover,C=UA"
+            {
+              echo "QT_ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/debug.keystore"
+              echo "QT_ANDROID_KEYSTORE_ALIAS=androiddebugkey"
+              echo "QT_ANDROID_KEYSTORE_STORE_PASS=android"
+              echo "QT_ANDROID_KEYSTORE_KEY_PASS=android"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Configure
+        uses: ./.github/actions/cmake-configure
+        with:
+          build-dir: ${{ runner.temp }}/build
+          build-type: ${{ env.BUILD_TYPE }}
+          use-qt-cmake: 'false'
+          extra-args: >-
+            -DCMAKE_WARN_DEPRECATED=FALSE
+            -DCMAKE_TOOLCHAIN_FILE=${{ steps.setup.outputs.target_qt_root_dir }}/lib/cmake/Qt6/qt.toolchain.cmake
+            -DCMAKE_PREFIX_PATH=${{ steps.setup.outputs.target_qt_root_dir }}
+            -DQT_ANDROID_ABIS=${{ env.QT_ANDROID_ABIS }}
+            -DQT_HOST_PATH=${{ steps.setup.outputs.host_qt_root_dir }}
+            -DQT_ANDROID_SIGN_APK=ON
+            -DQGC_ENABLE_GST_VIDEOSTREAMING=OFF
+            -DQGC_ENABLE_WERROR=OFF
+
+      - name: Build
+        timeout-minutes: 100
+        env:
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
+        uses: ./.github/actions/cmake-build
+        with:
+          build-dir: ${{ runner.temp }}/build
+          build-type: ${{ env.BUILD_TYPE }}
+          output-file: nx-build.log
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          log="${RUNNER_TEMP}/build/nx-build.log"
+          [ -f "${log}" ] || log="$(ls -t "${RUNNER_TEMP}"/build/*.log 2>/dev/null | head -1)"
+          if [ -z "${log}" ] || [ ! -f "${log}" ]; then
+            echo "::error::Build log not found"
+            exit 0
+          fi
+          grep -nE "error:|Error:|FAILED:|fatal error|undefined reference|BUILD FAILED" "${log}" | head -60 > "${RUNNER_TEMP}/errors.txt" || true
+          [ -s "${RUNNER_TEMP}/errors.txt" ] || tail -60 "${log}" > "${RUNNER_TEMP}/errors.txt"
+          message="$(sed -e 's/%/%25/g' "${RUNNER_TEMP}/errors.txt" | tr -d '\r' | awk '{printf "%s%%0A", $0}')"
+          echo "::error title=Build errors::${message}"
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: NX-Rover-admin-build-log
+          path: |
+            ${{ runner.temp }}/build/nx-build.log
+            ${{ runner.temp }}/build/CMakeFiles/CMakeOutput.log
+            ${{ runner.temp }}/build/CMakeFiles/CMakeError.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Collect APK
+        run: |
+          apk_dir="${RUNNER_TEMP}/build/android-build"
+          apk="$(ls "${apk_dir}"/*.apk 2>/dev/null | grep -v unsigned | head -1)"
+          [ -n "${apk}" ] || apk="$(ls "${apk_dir}"/*.apk 2>/dev/null | head -1)"
+          if [ -z "${apk}" ]; then
+            echo "::error::No APK found in ${apk_dir}"
+            find "${apk_dir}" -name "*.apk" 2>/dev/null
+            exit 1
+          fi
+          mkdir -p "${RUNNER_TEMP}/apk"
+          cp "${apk}" "${RUNNER_TEMP}/apk/${APK_NAME}.apk"
+          ls -la "${RUNNER_TEMP}/apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: NX-Rover-admin-android-arm64
+          path: ${{ runner.temp }}/apk/${{ env.APK_NAME }}.apk
+          retention-days: 30

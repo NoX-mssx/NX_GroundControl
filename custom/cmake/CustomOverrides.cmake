@@ -19,6 +19,9 @@ set(QGC_APP_VERSION_OVERRIDE "1.0.64" CACHE STRING "NX Rover version" FORCE)
 # Without this the app runs as "<name> Daily", with a separate settings directory to match.
 set(QGC_STABLE_BUILD ON CACHE BOOL "Stable release build" FORCE)
 
+# Android: the admin panel for a tablet, installed as its own app apart from QGroundControl
+set(QGC_ANDROID_PACKAGE_NAME "com.nxrover.admin" CACHE STRING "Android package identifier" FORCE)
+
 set(QGC_DISABLE_PX4_PLUGIN_FACTORY ON CACHE BOOL "Disable PX4 Plugin Factory" FORCE)
 # Replaced by NxFirmwarePluginFactory, which only accepts ArduRover vehicles.
 set(QGC_DISABLE_APM_PLUGIN_FACTORY ON CACHE BOOL "Disable APM Plugin Factory" FORCE)
