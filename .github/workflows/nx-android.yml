@@ -20,14 +20,27 @@ permissions:
 
 env:
   BUILD_TYPE: Release
-  QT_ANDROID_ABIS: arm64-v8a
   APK_NAME: NX-Rover-admin
 
 jobs:
+  # arm64: the APK for the tablet. x86_64: the same app started in a tablet emulator, with screenshots and the log of
+  # its first minute, to see that the admin panel opens.
   build:
-    name: Build APK
+    name: Build APK (${{ matrix.abi }})
     runs-on: ubuntu-latest
     timeout-minutes: 150
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            emulator: false
+          - abi: x86_64
+            emulator: true
+
+    env:
+      QT_ANDROID_ABIS: ${{ matrix.abi }}
 
     defaults:
       run:
@@ -54,7 +67,7 @@ jobs:
           qt-arch: linux_gcc_64
           abis: ${{ env.QT_ANDROID_ABIS }}
           build-type: ${{ env.BUILD_TYPE }}
-          cache-key-suffix: nx-admin
+          cache-key-suffix: nx-admin-${{ matrix.abi }}
           cpm-modules: ${{ runner.temp }}/build/cpm_modules
 
       # Only the build tools: the desktop dependency set (GStreamer development packages) is not needed for an APK
@@ -138,7 +151,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: NX-Rover-admin-build-log
+          name: NX-Rover-admin-build-log-${{ matrix.abi }}
           path: |
             ${{ runner.temp }}/build/nx-build.log
             ${{ runner.temp }}/build/CMakeFiles/CMakeOutput.log
@@ -161,8 +174,54 @@ jobs:
           ls -la "${RUNNER_TEMP}/apk"
 
       - name: Upload APK
+        if: ${{ !matrix.emulator }}
         uses: actions/upload-artifact@v7
         with:
           name: NX-Rover-admin-android-arm64
           path: ${{ runner.temp }}/apk/${{ env.APK_NAME }}.apk
           retention-days: 30
+
+      - name: Enable KVM
+        if: ${{ matrix.emulator }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start in a tablet emulator
+        if: ${{ matrix.emulator }}
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ steps.setup.outputs.android_platform }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_c
+          cores: 4
+          ram-size: 4096M
+          heap-size: 1024M
+          avd-name: nx-tablet
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
+          script: |
+            mkdir -p "${RUNNER_TEMP}/emu"
+            adb wait-for-device
+            adb install -r "${RUNNER_TEMP}/apk/${APK_NAME}.apk" > "${RUNNER_TEMP}/emu/install.txt" 2>&1 || cat "${RUNNER_TEMP}/emu/install.txt"
+            adb logcat -c || true
+            adb shell monkey -p com.nxrover.admin -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1 || true
+            sleep 45
+            adb exec-out screencap -p > "${RUNNER_TEMP}/emu/screen-45s.png" || true
+            sleep 45
+            adb exec-out screencap -p > "${RUNNER_TEMP}/emu/screen-90s.png" || true
+            adb shell pidof com.nxrover.admin > "${RUNNER_TEMP}/emu/pid.txt" 2>&1 || echo "not running" > "${RUNNER_TEMP}/emu/pid.txt"
+            adb logcat -d > "${RUNNER_TEMP}/emu/logcat.txt" 2>&1 || true
+
+      - name: Upload emulator screenshots and log
+        if: ${{ always() && matrix.emulator }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: NX-Rover-admin-emulator
+          path: ${{ runner.temp }}/emu
+          if-no-files-found: ignore
+          retention-days: 7
