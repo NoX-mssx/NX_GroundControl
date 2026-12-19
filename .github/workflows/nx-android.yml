@@ -181,6 +181,15 @@ jobs:
           path: ${{ runner.temp }}/apk/${{ env.APK_NAME }}.apk
           retention-days: 30
 
+      # The emulator needs the X11/GL client libraries even without a window
+      - name: Install emulator libraries
+        if: ${{ matrix.emulator }}
+        run: |
+          for package in libx11-xcb1 libxcb-cursor0 libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 \
+                         libxdamage1 libxrandr2 libxkbfile1 libgl1 libegl1 libasound2t64 libasound2; do
+            sudo apt-get install -y -q --no-install-recommends "${package}" > /dev/null 2>&1 || echo "not installed: ${package}"
+          done
+
       - name: Enable KVM
         if: ${{ matrix.emulator }}
         run: |
