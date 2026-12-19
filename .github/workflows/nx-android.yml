@@ -57,8 +57,12 @@ jobs:
           cache-key-suffix: nx-admin
           cpm-modules: ${{ runner.temp }}/build/cpm_modules
 
-      - name: Install host build dependencies
-        uses: ./.github/actions/install-dependencies
+      # Only the build tools: the desktop dependency set (GStreamer development packages) is not needed for an APK
+      # without video
+      - name: Install host tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ninja-build ccache
 
       # A fixed signing key lets a new APK install over the old one and keep the tablet's data (its place as a room
       # admin). Without the repository secrets every build is signed with a throwaway key: uninstall before updating.
