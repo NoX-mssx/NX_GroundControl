@@ -35,7 +35,10 @@ void QGCPositionManager::init()
         _simulatedSource = new SimulatedPosition(this);
         _setPositionSource(QGCPositionSource::Simulated);
     } else {
+#ifndef Q_OS_ANDROID
         _checkPermission();
+#endif
+        // NX: the Android build is the admin panel for a tablet, which shows no position on a map and asks for none
     }
 }
 

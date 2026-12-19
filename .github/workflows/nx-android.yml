@@ -217,12 +217,17 @@ jobs:
             mkdir -p "${RUNNER_TEMP}/emu"
             adb wait-for-device
             adb install -r "${RUNNER_TEMP}/apk/${APK_NAME}.apk" > "${RUNNER_TEMP}/emu/install.txt" 2>&1 || cat "${RUNNER_TEMP}/emu/install.txt"
+            adb shell settings put secure immersive_mode_confirmations confirmed || true
             adb logcat -c || true
             adb shell monkey -p com.nxrover.admin -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1 || true
-            sleep 45
-            adb exec-out screencap -p > "${RUNNER_TEMP}/emu/screen-45s.png" || true
-            sleep 45
-            adb exec-out screencap -p > "${RUNNER_TEMP}/emu/screen-90s.png" || true
+            sleep 50
+            adb exec-out screencap -p > "${RUNNER_TEMP}/emu/screen-1-start.png" || true
+            adb shell input tap 2311 288
+            sleep 6
+            adb exec-out screencap -p > "${RUNNER_TEMP}/emu/screen-2-rooms.png" || true
+            adb shell input tap 206 432
+            sleep 6
+            adb exec-out screencap -p > "${RUNNER_TEMP}/emu/screen-3-general.png" || true
             adb shell pidof com.nxrover.admin > "${RUNNER_TEMP}/emu/pid.txt" 2>&1 || echo "not running" > "${RUNNER_TEMP}/emu/pid.txt"
             adb logcat -d > "${RUNNER_TEMP}/emu/logcat.txt" 2>&1 || true
 
