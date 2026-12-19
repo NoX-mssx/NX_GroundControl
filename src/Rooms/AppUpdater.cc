@@ -80,12 +80,15 @@ AppUpdater::AppUpdater(QObject *parent)
     if (QGC::runningUnitTests()) {
         return;
     }
+    // Updates are Windows installers: the admin panel on an Android tablet is updated by installing a new APK
+#ifndef Q_OS_ANDROID
     _removeOldDownloads();
     // The room manager has its hubs from the settings; a moment after start the network is usually up as well
     QTimer::singleShot(kStartupCheckDelayMs, this, [this]() {
         _startupCheck = true;
         check();
     });
+#endif
 }
 
 AppUpdater::~AppUpdater()

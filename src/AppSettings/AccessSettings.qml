@@ -1091,7 +1091,8 @@ Rectangle {
                 // admin tunnel of its link, without taking the vehicle from him
                 QGCButton {
                     text:       qsTr("Admin view")
-                    visible:    _member && !_member.isMe && _member.activeBoard !== ""
+                    // Watching needs the drive screen, which the admin panel on a tablet does not have
+                    visible:    _member && !_member.isMe && _member.activeBoard !== "" && !ScreenTools.isAndroid
                     enabled:    !AdminWatch.starting
                     onClicked: {
                         const error = AdminWatch.start(_member.activeBoard)

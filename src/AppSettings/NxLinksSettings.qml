@@ -634,6 +634,8 @@ Rectangle {
 
                                             QGCButton {
                                                 text:       object.linkActive ? qsTr("Disconnect") : qsTr("Connect")
+                                                // The admin panel on a tablet sets links up for the room, it drives nothing
+                                                visible:    !ScreenTools.isAndroid
                                                 onClicked: {
                                                     if (object.linkActive) {
                                                         root._linkManager.disconnectLinkConfiguration(object)

@@ -24837,6 +24837,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Nothing found.</source>
       <translation>Нічого не знайдено.</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>Tunnel &quot;%1&quot; saved</source>
+      <translation>Тунель «%1» збережено</translation>
+    </message>
   </context>
   <context>
     <name>WireGuardTunnel</name>

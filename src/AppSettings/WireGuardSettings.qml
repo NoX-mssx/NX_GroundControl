@@ -142,7 +142,8 @@ Rectangle {
         if (_message === "") {
             const savedName = profile.name.trim()
             _selectProfile(savedName)
-            savedToast.show(qsTr("Tunnel \"%1\" saved and registered with Windows").arg(savedName))
+            savedToast.show(ScreenTools.isAndroid ? qsTr("Tunnel \"%1\" saved").arg(savedName)
+                                                  : qsTr("Tunnel \"%1\" saved and registered with Windows").arg(savedName))
             // Room vehicles using the tunnel get the change
             RoomManager.publishRoomLinks()
         }

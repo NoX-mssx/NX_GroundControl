@@ -1,5 +1,6 @@
 #include "WireGuardTunnel.h"
 #include "AdminWatch.h"
+#include "Curve25519.h"
 #include "LinkConfiguration.h"
 #include "LinkInterface.h"
 #include "LinkManager.h"
@@ -101,10 +102,10 @@ DWORD serviceState(SC_HANDLE service)
 
 #endif // Q_OS_WIN
 
+#ifdef Q_OS_WIN
 /// Runs WireGuard's wg tool, feeding it @p input, and returns its trimmed output (empty on failure).
 QString runWg(const QStringList &arguments, const QByteArray &input = QByteArray())
 {
-#ifdef Q_OS_WIN
     const QString wgPath = QDir(qEnvironmentVariable("ProgramFiles")).filePath(QStringLiteral("WireGuard/wg.exe"));
     if (!QFileInfo::exists(wgPath)) {
         return QString();
@@ -125,12 +126,8 @@ QString runWg(const QStringList &arguments, const QByteArray &input = QByteArray
         return QString();
     }
     return QString::fromLatin1(process.readAllStandardOutput()).trimmed();
-#else
-    Q_UNUSED(arguments);
-    Q_UNUSED(input);
-    return QString();
-#endif
 }
+#endif // Q_OS_WIN
 
 QString settingValue(const QVariantMap &settings, const char *key)
 {
@@ -658,6 +655,10 @@ bool WireGuardTunnel::available()
 {
 #ifdef Q_OS_WIN
     return QFileInfo::exists(wireGuardExePath());
+#elif defined(Q_OS_ANDROID)
+    // The admin panel on a tablet keeps tunnels (keys made in the app) to send with the room's vehicles; it registers
+    // and starts none
+    return true;
 #else
     return false;
 #endif
@@ -741,6 +742,13 @@ QString WireGuardTunnel::installFromSettings(const QString &tunnelName, const QV
     if (privateKey.isEmpty() || address.isEmpty() || peerPublicKey.isEmpty() || endpoint.isEmpty() || allowedIps.isEmpty()) {
         return tr("Fill in the address, the peer public key, the endpoint and the allowed IPs.");
     }
+
+#ifndef Q_OS_WIN
+    // Nothing to register off Windows (the admin panel on a tablet drives no vehicle): the profile is only kept, to be
+    // sent with the room's vehicles
+    Q_UNUSED(tunnelName);
+    return QString();
+#endif
 
     // The elevated installer copies this into the protected tunnel directory; the temporary copy, which
     // holds the private key, is removed again when this function returns.
@@ -884,7 +892,12 @@ QVariantMap WireGuardTunnel::parseConfText(const QString &text)
 
 QString WireGuardTunnel::generatePrivateKey()
 {
+#ifdef Q_OS_WIN
     return runWg({QStringLiteral("genkey")});
+#else
+    // No wg tool here (the admin panel on a tablet): the same X25519 key, made in the app
+    return QString::fromLatin1(Curve25519::generatePrivateKey().toBase64());
+#endif
 }
 
 QString WireGuardTunnel::publicKey(const QString &privateKey)
@@ -892,7 +905,13 @@ QString WireGuardTunnel::publicKey(const QString &privateKey)
     if (privateKey.trimmed().isEmpty()) {
         return QString();
     }
+#ifdef Q_OS_WIN
     return runWg({QStringLiteral("pubkey")}, privateKey.trimmed().toLatin1() + '\n');
+#else
+    const QByteArray key = QByteArray::fromBase64(privateKey.trimmed().toLatin1());
+    const QByteArray pub = Curve25519::publicKey(key);
+    return pub.isEmpty() ? QString() : QString::fromLatin1(pub.toBase64());
+#endif
 }
 
 QString WireGuardTunnel::remove(const QString &tunnelName)

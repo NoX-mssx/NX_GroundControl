@@ -24619,6 +24619,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Nothing found.</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/AppSettings/WireGuardSettings.qml" line="1" />
+      <source>Tunnel &quot;%1&quot; saved</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>WireGuardTunnel</name>

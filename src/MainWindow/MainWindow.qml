@@ -28,7 +28,15 @@ ApplicationWindow {
     leftPadding:   0
     rightPadding:  0
 
+    /// NX: the Android build is the admin panel for a tablet (rooms, vehicle models, tunnels, operators and their
+    /// video): it opens on the settings and has no drive screen to go back to
+    readonly property bool nxAdminOnly: ScreenTools.isAndroid
+
     Component.onCompleted: {
+        if (nxAdminOnly) {
+            flyView.visible = false
+            showSettingsTool()
+        }
         // Start the sequence of first run prompt(s)
         firstRunPromptManager.nextPrompt()
     }
@@ -136,12 +144,18 @@ ApplicationWindow {
     }
 
     function showPlanView() {
+        if (nxAdminOnly) {
+            return
+        }
         flyView.visible = false
         planView.visible = true
         toolDrawer.visible = false
     }
 
     function showFlyView() {
+        if (nxAdminOnly) {
+            return
+        }
         flyView.visible = true
         planView.visible = false
         toolDrawer.visible = false
@@ -576,6 +590,8 @@ ApplicationWindow {
                     height: parent.height
                     icon.source: "/res/QGCLogoWhite.svg"
                     logo: true
+                    // The admin panel has nothing else to switch to
+                    enabled: !mainWindow.nxAdminOnly
                     onClicked: mainWindow.showToolSelectDialog()
                 }
 

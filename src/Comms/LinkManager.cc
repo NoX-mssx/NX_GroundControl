@@ -80,10 +80,13 @@ void LinkManager::init()
         SettingsManager::instance()->appSettings()->androidUsePosixSerial()->rawValue().toBool());
 #endif
 
+    // NX: the Android build is the admin panel for a tablet, which connects to no vehicle by itself
+#ifndef Q_OS_ANDROID
     if (!QGC::runningUnitTests()) {
         (void) connect(_portListTimer, &QTimer::timeout, this, &LinkManager::_updateAutoConnectLinks);
         _portListTimer->start(_autoconnectUpdateTimerMSecs); // timeout must be long enough to get past bootloader on second pass
     }
+#endif
 }
 
 QList<SharedLinkInterfacePtr> LinkManager::links()
@@ -868,12 +871,15 @@ SharedLinkConfigurationPtr LinkManager::addConfiguration(LinkConfiguration *conf
 
 void LinkManager::startAutoConnectedLinks()
 {
+    // NX: the admin panel on a tablet connects to no vehicle by itself
+#ifndef Q_OS_ANDROID
     for (SharedLinkConfigurationPtr &sharedConfig : _rgLinkConfigs) {
         if (sharedConfig->isAutoConnect()) {
             sharedConfig->setAutoConnectStarted(true);
             createConnectedLink(sharedConfig);
         }
     }
+#endif
 }
 
 uint8_t LinkManager::allocateMavlinkChannel()

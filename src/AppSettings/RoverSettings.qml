@@ -417,6 +417,8 @@ Rectangle {
 
                                     QGCButton {
                                         text:       boardCard._active ? qsTr("Disconnect") : qsTr("Connect")
+                                        // The admin panel on a tablet drives nothing
+                                        visible:    !ScreenTools.isAndroid
                                         primary:    !boardCard._active
                                         enabled:    RoomManager.connectingBoard === ""
                                         onClicked: {

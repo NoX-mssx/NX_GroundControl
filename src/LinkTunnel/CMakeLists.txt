@@ -1,5 +1,7 @@
 target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
+        Curve25519.cc
+        Curve25519.h
         IcmpPing.cc
         IcmpPing.h
         LinkQualityMonitor.cc
