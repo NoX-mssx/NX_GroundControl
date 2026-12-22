@@ -21,6 +21,7 @@ Rectangle {
     readonly property var   _update:        AppUpdater.update
     readonly property var   _published:     AppUpdater.published
     readonly property var   _installer:     AppUpdater.installer
+    readonly property int   _notesLimit:    4000    // what the server keeps of the "what is new" text
     readonly property bool  _haveUpdate:    _state === "available" || _state === "downloading" || _state === "installing"
     readonly property bool  _vehicleConnected: QGroundControl.multiVehicleManager.activeVehicle !== null
 
@@ -263,16 +264,39 @@ Rectangle {
                         text:       qsTr("What is new (operators see it with the offer)")
                         visible:    publishColumn._newVersion !== ""
                     }
-                    TextArea {
-                        id:                     notesArea
+                    // Room for a longer list of changes; a longer text scrolls
+                    ScrollView {
+                        id:                     notesScroll
                         Layout.fillWidth:       true
-                        Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 4
+                        Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 12
                         visible:                publishColumn._newVersion !== ""
-                        enabled:                !publishColumn._uploading
-                        wrapMode:               TextEdit.Wrap
-                        font.pointSize:         ScreenTools.defaultFontPointSize
-                        color:                  qgcPal.textFieldText
-                        background:             Rectangle { color: qgcPal.textField; radius: ScreenTools.defaultFontPixelHeight * 0.3 }
+                        clip:                   true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                        TextArea {
+                            id:                 notesArea
+                            enabled:            !publishColumn._uploading
+                            wrapMode:           TextEdit.Wrap
+                            selectByMouse:      true
+                            font.pointSize:     ScreenTools.defaultFontPointSize
+                            color:              qgcPal.textFieldText
+                            background:         Rectangle { color: qgcPal.textField; radius: ScreenTools.defaultFontPixelHeight * 0.3 }
+
+                            // The server keeps this much of the text
+                            onTextChanged: {
+                                if (length > root._notesLimit) {
+                                    remove(root._notesLimit, length)
+                                }
+                            }
+                        }
+                    }
+                    QGCLabel {
+                        Layout.fillWidth:       true
+                        horizontalAlignment:    Text.AlignRight
+                        visible:                notesScroll.visible
+                        text:                   qsTr("%1 of %2 characters").arg(notesArea.length).arg(root._notesLimit)
+                        color:                  qgcPal.colorGrey
+                        font.pointSize:         ScreenTools.smallFontPointSize
                     }
 
                     // Upload progress

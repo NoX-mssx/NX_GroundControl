@@ -26967,6 +26967,11 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>version %1</source>
       <translation>версия %1</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/UpdateSettings.qml" line="1" />
+      <source>%1 of %2 characters</source>
+      <translation>%1 из %2 символов</translation>
+    </message>
   </context>
   <context>
     <name>UpdateProgress</name>
