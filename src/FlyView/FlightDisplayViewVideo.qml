@@ -264,7 +264,7 @@ Item {
                 id:                 lostLabel
                 anchors.centerIn:   parent
                 text:               qsTr("No connection")
-                color:              "#FF7A00"
+                color:              "#EC8734"
                 font.bold:          true
                 font.pointSize:     useSmallFont ? ScreenTools.defaultFontPointSize : ScreenTools.largeFontPointSize * 1.5
             }
