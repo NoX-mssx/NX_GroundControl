@@ -7569,6 +7569,11 @@ Full (100%): %2 V</source>
       <source>Starting HD…</source>
       <translation>Запуск HD…</translation>
     </message>
+    <message>
+      <location filename="../src/FlyView/FlightDisplayViewVideo.qml" line="1" />
+      <source>No connection</source>
+      <translation>Связь отсутствует</translation>
+    </message>
   </context>
   <context>
     <name>FlightMap</name>

@@ -26,7 +26,12 @@ Item {
     // While the stream is switched (HD/SD, another camera) the last picture stays on the screen
     // instead of the "waiting" background; the label below says that the new stream is starting.
     property bool   _switching:         VehicleModelManager.switchingStream
-    property bool   _showStreamLoader:  QGroundControl.videoManager.decoding || _switching
+    // Once the main camera has shown a picture, losing its stream (the connection to the vehicle dropped) keeps the
+    // last frame on the screen with a "no connection" notice instead of the waiting background. Another vehicle, or
+    // a main camera that has not played yet, starts from the background again.
+    property bool   _hadPicture:        false
+    property bool   _lostPicture:       _hadPicture && !QGroundControl.videoManager.decoding && !_switching
+    property bool   _showStreamLoader:  QGroundControl.videoManager.decoding || _switching || _lostPicture
     property bool   _showUvcLoader:     QGroundControl.videoManager.isUvc
     // Picture format: the stream's own shape, the whole window, or a fixed ratio the picture is stretched to and
     // fitted into the window whole (video settings, and the gear menu on this screen)
@@ -56,11 +61,28 @@ Item {
     }
 
     // Later, once every binding has the new streams: the small windows move pictures too
-    on_MainStreamChanged: claimMainTimer.restart()
+    on_MainStreamChanged: {
+        // The video manager already reports whether the new main camera is playing
+        _hadPicture = QGroundControl.videoManager.decoding
+        claimMainTimer.restart()
+    }
+
+    Component.onCompleted: _hadPicture = QGroundControl.videoManager.decoding
 
     Connections {
         target: VehicleModelManager
         function onCameraStreamsChanged() { claimMainTimer.restart() }
+        // Another vehicle (or none): its picture has not come yet, the previous vehicle's frame is not kept
+        function onActiveModelChanged() { root._hadPicture = false }
+    }
+
+    Connections {
+        target: QGroundControl.videoManager
+        function onDecodingChanged() {
+            if (QGroundControl.videoManager.decoding) {
+                root._hadPicture = true
+            }
+        }
     }
 
     Timer {
@@ -226,6 +248,25 @@ Item {
                 anchors.centerIn:   parent
                 text:               VehicleModelManager.secondaryStream ? qsTr("Starting SD…") : qsTr("Starting HD…")
                 color:              "white"
+            }
+        }
+
+        // Over the last frame while the stream is lost; orange of the NX logo
+        Rectangle {
+            anchors.centerIn:   parent
+            width:              lostLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 6
+            height:             lostLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 1.6
+            radius:             ScreenTools.defaultFontPixelWidth
+            color:              Qt.rgba(0.16, 0.16, 0.16, 0.7)
+            visible:            _lostPicture
+
+            QGCLabel {
+                id:                 lostLabel
+                anchors.centerIn:   parent
+                text:               qsTr("No connection")
+                color:              "#FF7A00"
+                font.bold:          true
+                font.pointSize:     useSmallFont ? ScreenTools.defaultFontPointSize : ScreenTools.largeFontPointSize * 1.5
             }
         }
 
