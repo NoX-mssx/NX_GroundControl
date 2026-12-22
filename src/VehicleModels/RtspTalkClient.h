@@ -31,6 +31,20 @@ public:
     /// Audio to play: 16 bit little endian mono at 8 kHz. Dropped until the camera is ready for it.
     void sendAudio(const QByteArray &pcm);
 
+    /// What a camera's SDP offers towards its speaker
+    struct Backchannel {
+        bool offered = false;       ///< At least one send-only audio track
+        int payloadType = -1;       ///< The G.711 payload chosen; -1 when no send-only track takes G.711
+        bool ulaw = false;          ///< The chosen payload is PCMU (otherwise PCMA)
+        QString control;            ///< The chosen track's control attribute
+        QStringList otherFormats;   ///< Formats of the send-only tracks that are not G.711
+        bool video = false;         ///< The SDP has video
+        bool cameraSound = false;   ///< The SDP has sound from the camera
+    };
+    /// Picks the G.711 payload among all the send-only audio tracks and payloads: a camera may offer
+    /// several (Dahua with proto=Onvif: AAC first, then G.711 and others)
+    static Backchannel chooseBackchannel(const QByteArray &sdp);
+
 signals:
     /// The camera accepted the audio track; sendAudio() now reaches its speaker
     void ready();

@@ -320,6 +320,85 @@ void RtspTalkClient::_describe()
           [this](const Response &response) { _onDescribe(response); });
 }
 
+RtspTalkClient::Backchannel RtspTalkClient::chooseBackchannel(const QByteArray &sdp)
+{
+    struct Media {
+        bool audio = false;
+        bool video = false;
+        bool sendOnly = false;
+        QList<int> payloads;
+        QMap<int, QString> encodings;   // Per media: dynamic payload numbers may repeat in other media
+        QMap<int, int> rates;
+        QString control;
+    };
+    QList<Media> media;
+    const QStringList lines = QString::fromUtf8(sdp).split(QLatin1Char('\n'));
+    for (const QString &rawLine : lines) {
+        const QString line = rawLine.trimmed();
+        if (line.startsWith(QLatin1String("m="))) {
+            Media next;
+            next.audio = line.startsWith(QLatin1String("m=audio"));
+            next.video = line.startsWith(QLatin1String("m=video"));
+            const QStringList parts = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            for (qsizetype i = 3; i < parts.count(); i++) {
+                bool ok = false;
+                const int payload = parts.at(i).toInt(&ok);
+                if (ok) {
+                    next.payloads.append(payload);
+                }
+            }
+            media.append(next);
+        } else if (media.isEmpty()) {
+            continue;   // Session lines
+        } else if (line.startsWith(QLatin1String("a=sendonly"))) {
+            media.last().sendOnly = true;
+        } else if (line.startsWith(QLatin1String("a=control:"))) {
+            media.last().control = line.mid(10);
+        } else if (line.startsWith(QLatin1String("a=rtpmap:"))) {
+            const QStringList parts = line.mid(9).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            if (parts.count() >= 2) {
+                const int payload = parts.at(0).toInt();
+                media.last().encodings.insert(payload, parts.at(1).section(QLatin1Char('/'), 0, 0).toUpper());
+                media.last().rates.insert(payload, parts.at(1).section(QLatin1Char('/'), 1, 1).toInt());
+            }
+        }
+    }
+
+    Backchannel result;
+    for (const Media &entry : std::as_const(media)) {
+        if (entry.video) {
+            result.video = true;
+        } else if (entry.audio && !entry.sendOnly) {
+            result.cameraSound = true;
+        }
+        if (!entry.audio || !entry.sendOnly) {
+            continue;
+        }
+        result.offered = true;
+        for (const int payload : entry.payloads) {
+            QString encoding = entry.encodings.value(payload);
+            if (encoding.isEmpty()) {
+                // Static payload types need no rtpmap
+                encoding = (payload == 0) ? QStringLiteral("PCMU") : ((payload == 8) ? QStringLiteral("PCMA") : QString());
+            }
+            // The audio sent is sampled at 8 kHz; G.711 at another rate is another format
+            const int rate = entry.rates.value(payload, 8000);
+            if ((rate != 8000) && (rate != 0) && !encoding.isEmpty()) {
+                encoding += QStringLiteral("/%1").arg(rate);
+            }
+            const bool g711 = (encoding == QLatin1String("PCMA")) || (encoding == QLatin1String("PCMU"));
+            if (g711 && (result.payloadType < 0)) {
+                result.payloadType = payload;
+                result.ulaw = (encoding == QLatin1String("PCMU"));
+                result.control = entry.control;
+            } else if (!g711 && !encoding.isEmpty() && !result.otherFormats.contains(encoding)) {
+                result.otherFormats.append(encoding);
+            }
+        }
+    }
+    return result;
+}
+
 void RtspTalkClient::_onDescribe(const Response &response)
 {
     if (response.status != 200) {
@@ -335,69 +414,34 @@ void RtspTalkClient::_onDescribe(const Response &response)
         _base = withoutCredentials(_url);
     }
 
-    // The track the camera takes audio on is the send-only audio media
-    bool inAudio = false;
-    bool inVideo = false;
-    bool sendOnly = false;
-    bool found = false;
-    int payload = -1;
-    QString control;
-    QMap<int, QString> encodings;
-    QStringList offered;    // What the address offers instead, for the message when there is no way to the speaker
-    const QStringList lines = QString::fromUtf8(response.body).split(QLatin1Char('\n'));
-    const auto finishMedia = [&]() {
-        if (inAudio && sendOnly && !found && (payload >= 0)) {
-            found = true;
-            _payloadType = payload;
-            _controlUrl = control;
-        } else if (inVideo && !offered.contains(tr("video"))) {
-            offered.append(tr("video"));
-        } else if (inAudio && !sendOnly && !offered.contains(tr("sound from the camera"))) {
-            offered.append(tr("sound from the camera"));
-        }
-    };
-    for (const QString &rawLine : lines) {
-        const QString line = rawLine.trimmed();
-        if (line.startsWith(QLatin1String("m="))) {
-            finishMedia();
-            inAudio = line.startsWith(QLatin1String("m=audio"));
-            inVideo = line.startsWith(QLatin1String("m=video"));
-            sendOnly = false;
-            control.clear();
-            const QStringList parts = line.split(QLatin1Char(' '));
-            payload = (inAudio && (parts.count() >= 4)) ? parts.at(3).toInt() : -1;
-        } else if (line.startsWith(QLatin1String("a=sendonly"))) {
-            sendOnly = true;
-        } else if (line.startsWith(QLatin1String("a=control:"))) {
-            control = line.mid(10);
-        } else if (line.startsWith(QLatin1String("a=rtpmap:"))) {
-            const QStringList parts = line.mid(9).split(QLatin1Char(' '));
-            if (parts.count() >= 2) {
-                encodings.insert(parts.at(0).toInt(), parts.at(1).section(QLatin1Char('/'), 0, 0).toUpper());
-            }
-        }
-    }
-    finishMedia();
-
-    if (!found) {
+    // The track the camera takes audio on is a send-only audio media that takes G.711
+    const Backchannel backchannel = chooseBackchannel(response.body);
+    if (!backchannel.offered) {
         // Often the address is not the camera itself but MediaMTX or another relay, which has no way back to it
         qCWarning(NxRtspTalkLog) << "No audio backchannel offered by" << withoutCredentials(_url) << "SDP:" << response.body;
+        QStringList offered;    // What the address offers instead
+        if (backchannel.video) {
+            offered.append(tr("video"));
+        }
+        if (backchannel.cameraSound) {
+            offered.append(tr("sound from the camera"));
+        }
         _fail(tr("%1 offers no way to the camera's speaker (it offers: %2); the microphone needs the camera's own "
                  "RTSP address, not MediaMTX or a relay")
                   .arg(QStringLiteral("%1:%2").arg(_url.host()).arg(_url.port()),
                        offered.isEmpty() ? tr("nothing") : offered.join(QStringLiteral(", "))));
         return;
     }
-    QString encoding = encodings.value(_payloadType);
-    if (encoding.isEmpty()) {
-        encoding = (_payloadType == 0) ? QStringLiteral("PCMU") : ((_payloadType == 8) ? QStringLiteral("PCMA") : QString());
-    }
-    if ((encoding != QLatin1String("PCMA")) && (encoding != QLatin1String("PCMU"))) {
+    if (backchannel.payloadType < 0) {
+        qCWarning(NxRtspTalkLog) << "No G.711 backchannel offered by" << withoutCredentials(_url) << "SDP:" << response.body;
         _fail(tr("the camera's speaker wants %1; only G.711 is supported (set the camera's audio output to G.711)")
-                  .arg(encoding.isEmpty() ? tr("an unknown audio format") : encoding));
+                  .arg(backchannel.otherFormats.isEmpty() ? tr("an unknown audio format")
+                                                          : backchannel.otherFormats.join(QStringLiteral(", "))));
         return;
     }
-    _ulaw = (encoding == QLatin1String("PCMU"));
+    _payloadType = backchannel.payloadType;
+    _controlUrl = backchannel.control;
+    _ulaw = backchannel.ulaw;
 
     // _controlUrl holds the backchannel track's control attribute here
     QString setupUrl;

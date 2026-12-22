@@ -6,6 +6,8 @@ target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
         HttpAuthTest.cc
         HttpAuthTest.h
+        RtspTalkSdpTest.cc
+        RtspTalkSdpTest.h
         UdpRcLogicTest.cc
         UdpRcLogicTest.h
 )
@@ -13,4 +15,5 @@ target_sources(${CMAKE_PROJECT_NAME}
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_qgc_test(HttpAuthTest LABELS Unit)
+add_qgc_test(RtspTalkSdpTest LABELS Unit)
 add_qgc_test(UdpRcLogicTest LABELS Unit Joystick)
