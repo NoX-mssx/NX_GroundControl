@@ -345,6 +345,8 @@ void CameraControl::_dahuaDayNight(const Camera &camera, bool day, const Job &jo
     // VideoInMode Config[0] alone, and switching it brings all that profile's settings. A camera switching between
     // two by brightness has Config[0] and Config[1], and answers a new Config[0] with OK but keeps them: there the
     // profiles are set to colour or black-and-white instead. The switch is read back, as some answer OK and keep it.
+    // The profile reached is also set to colour or black-and-white: its own setting may have been left in colour
+    // (by the camera's page, or by an earlier switch the camera kept), and night would then stay in colour.
     const QString base = QStringLiteral("http://%1/cgi-bin/configManager.cgi?action=").arg(camera.host);
     const QUrl modeUrl(base + QStringLiteral("getConfig&name=VideoInMode"));
     const int wanted = day ? 0 : 1;
@@ -360,7 +362,7 @@ void CameraControl::_dahuaDayNight(const Camera &camera, bool day, const Job &jo
             return;
         }
         if (profiles.profile == wanted) {
-            _finish(job, true);
+            _dahuaColour(camera, day, {wanted}, job, true);
             return;
         }
 
@@ -372,7 +374,7 @@ void CameraControl::_dahuaDayNight(const Camera &camera, bool day, const Job &jo
             }
             _get(camera, modeUrl, [this, camera, day, job, wanted, profiles](bool readOk, const QByteArray &readBody) {
                 if (readOk && (dahuaProfiles(readBody).profile == wanted)) {
-                    _finish(job, true);
+                    _dahuaColour(camera, day, {wanted}, job, true);
                     return;
                 }
                 qCWarning(NxCameraControlLog) << job.label << "- the camera kept its profile; setting its colour";
@@ -382,7 +384,8 @@ void CameraControl::_dahuaDayNight(const Camera &camera, bool day, const Job &jo
     });
 }
 
-void CameraControl::_dahuaColour(const Camera &camera, bool day, const QList<int> &profiles, const Job &job)
+void CameraControl::_dahuaColour(const Camera &camera, bool day, const QList<int> &profiles, const Job &job,
+                                 bool profileSet)
 {
     const QString base = QStringLiteral("http://%1/cgi-bin/configManager.cgi?action=").arg(camera.host);
     const QString colour = day ? QStringLiteral("Color") : QStringLiteral("BlackWhite");
@@ -390,13 +393,18 @@ void CameraControl::_dahuaColour(const Camera &camera, bool day, const QList<int
     for (const int index : profiles) {
         settings += QStringLiteral("&VideoInDayNight[0][%1].Mode=%2").arg(index).arg(colour);
     }
-    _get(camera, QUrl(base + settings), [this, camera, day, job, base](bool ok, const QByteArray &body) {
+    _get(camera, QUrl(base + settings), [this, camera, day, job, base, profileSet](bool ok, const QByteArray &body) {
         if (ok && body.trimmed().startsWith("OK")) {
             _finish(job, true);
             return;
         }
         if (_lastFailure.value(camera.host) == tr("wrong user name or password")) {
             _finish(job, false);
+            return;
+        }
+        if (profileSet) {
+            // The profile is switched; firmware without VideoInDayNight keeps colour within the profile itself
+            _finish(job, true);
             return;
         }
         // Older firmware without VideoInDayNight: Mode 0 pins the camera to the profile in Config[0]

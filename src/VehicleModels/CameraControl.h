@@ -82,8 +82,10 @@ private:
     /// Day or night of a Dahua camera: its day or night profile when it keeps to one, otherwise colour or
     /// black-and-white for its profiles
     void _dahuaDayNight(const Camera &camera, bool day, const Job &job);
-    /// Sets the Dahua @p profiles to colour (@p day) or black-and-white
-    void _dahuaColour(const Camera &camera, bool day, const QList<int> &profiles, const Job &job);
+    /// Sets the Dahua @p profiles to colour (@p day) or black-and-white. @p profileSet: the camera is already on
+    /// the wanted profile, so firmware without per-profile colour has nothing more to do.
+    void _dahuaColour(const Camera &camera, bool day, const QList<int> &profiles, const Job &job,
+                      bool profileSet = false);
     void _runHikvision(const Camera &camera, const QString &command, const Job &job);
     /// @param filterType "day" or "night"
     void _hikvisionSetIrcut(const Camera &camera, const QString &filterType, const Done &done);
