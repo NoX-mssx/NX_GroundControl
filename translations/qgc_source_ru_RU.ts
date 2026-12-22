@@ -26692,6 +26692,16 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>%1 (driven by %2)</source>
       <translation>%1 (управляет %2)</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>No folder</source>
+      <translation>Без папки</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>%1 (%2)</source>
+      <translation>%1 (%2)</translation>
+    </message>
   </context>
   <context>
     <name>NxCrashGuard</name>

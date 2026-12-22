@@ -1524,6 +1524,29 @@ Rectangle {
                 return RoomManager.boards.filter(board => member.boards.indexOf(board.boardId) < 0)
             }
 
+            /// The folders of the vehicles to give, in the order of the links page, then the vehicles without one.
+            /// Without folders, one plain list.
+            readonly property var _sections: {
+                LinkFolders.names   // arranged again when the stored order changes
+                const used = _available.map(board => board.folder || "")
+                const folders = LinkFolders.arrange(used).filter(folder => used.indexOf(folder) >= 0)
+                return (used.indexOf("") >= 0) ? folders.concat([ "" ]) : folders
+            }
+            readonly property bool _byFolder: _sections.some(folder => folder !== "")
+
+            function _inFolder(folder) {
+                return _available.filter(board => (board.folder || "") === folder)
+            }
+
+            function _isChosen(boardId) {
+                return _chosen.indexOf(boardId) >= 0
+            }
+
+            function _setChosen(boardIds, chosen) {
+                const list = _chosen.filter(id => boardIds.indexOf(id) < 0)
+                giveDialog._chosen = chosen ? list.concat(boardIds) : list
+            }
+
             onAccepted: {
                 for (let i = 0; i < _chosen.length; i++) {
                     RoomManager.setBoardGranted(member.deviceId, _chosen[i], true)
@@ -1541,18 +1564,47 @@ Rectangle {
                                                 : qsTr("All vehicles of the room are already given to this operator.")
                 }
 
+                // A folder: its header, which gives or leaves all its vehicles, then its vehicles
                 Repeater {
-                    model: giveDialog._available
+                    model: giveDialog._sections
 
-                    QGCCheckBox {
-                        text:       modelData.occupiedBy !== "" ? qsTr("%1 (driven by %2)").arg(root._boardTitle(modelData)).arg(modelData.occupiedBy)
-                                                                : root._boardTitle(modelData)
-                        onClicked: {
-                            const chosen = giveDialog._chosen.filter(id => id !== modelData.boardId)
-                            if (checked) {
-                                chosen.push(modelData.boardId)
+                    ColumnLayout {
+                        id:         section
+                        spacing:    ScreenTools.defaultFontPixelHeight / 4
+
+                        required property string modelData
+                        readonly property var _boards:      giveDialog._inFolder(modelData)
+                        readonly property var _ids:         _boards.map(board => board.boardId)
+                        readonly property bool _allChosen:  _ids.length > 0 && _ids.every(id => giveDialog._isChosen(id))
+
+                        QGCCheckBox {
+                            Layout.topMargin:   ScreenTools.defaultFontPixelHeight / 4
+                            visible:            giveDialog._byFolder
+                            text:               qsTr("%1 (%2)").arg(section.modelData !== "" ? section.modelData : qsTr("No folder"))
+                                                               .arg(section._ids.length)
+                            textBold:           true
+                            checked:            section._allChosen
+                            onClicked: {
+                                giveDialog._setChosen(section._ids, !section._allChosen)
+                                checked = Qt.binding(() => section._allChosen)
                             }
-                            giveDialog._chosen = chosen
+                        }
+
+                        Repeater {
+                            model: section._boards
+
+                            QGCCheckBox {
+                                required property var modelData
+
+                                Layout.leftMargin:  giveDialog._byFolder ? ScreenTools.defaultFontPixelWidth * 3 : 0
+                                text:               modelData.occupiedBy !== "" ? qsTr("%1 (driven by %2)").arg(root._boardTitle(modelData)).arg(modelData.occupiedBy)
+                                                                                : root._boardTitle(modelData)
+                                checked:            giveDialog._isChosen(modelData.boardId)
+                                onClicked: {
+                                    giveDialog._setChosen([ modelData.boardId ], checked)
+                                    checked = Qt.binding(() => giveDialog._isChosen(modelData.boardId))
+                                }
+                            }
                         }
                     }
                 }

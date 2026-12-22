@@ -1180,13 +1180,15 @@ void RoomManager::_setBoards(const QJsonArray &boards, const QJsonArray &deleted
     }
 
     QSet<QString> linkedIds;
-    // The board ID typed in the admin's link, as it is now even before the link is published again
+    // The board ID and folder of the admin's link, as they are now even before the link is published again
     QHash<QString, QString> linkVehicleIds;
+    QHash<QString, QString> linkFolders;
     if (admin) {
         for (const SharedLinkConfigurationPtr &config : LinkManager::instance()->linkConfigurationList()) {
             if (config && !config->isDynamic() && (config->room() == _currentRoom) && !config->roomBoardId().isEmpty()) {
                 linkedIds.insert(config->roomBoardId());
                 linkVehicleIds.insert(config->roomBoardId(), config->boardId());
+                linkFolders.insert(config->roomBoardId(), config->folder());
             }
         }
     }
@@ -1199,12 +1201,14 @@ void RoomManager::_setBoards(const QJsonArray &boards, const QJsonArray &deleted
         const QJsonObject board = value.toObject();
         const QString id = board.value(QLatin1String("board_id")).toString();
         const QString name = board.value(QLatin1String("name")).toString();
-        const QString publishedVehicleId = board.value(QLatin1String("bundle")).toObject().value(QLatin1String("link")).toObject()
-                                               .value(QLatin1String("boardId")).toString();
+        const QJsonObject publishedLink = board.value(QLatin1String("bundle")).toObject().value(QLatin1String("link")).toObject();
+        const QString publishedVehicleId = publishedLink.value(QLatin1String("boardId")).toString();
         list.append(QVariantMap{
             {QStringLiteral("boardId"), id},
             {QStringLiteral("name"), name},
             {QStringLiteral("vehicleId"), linkVehicleIds.value(id, publishedVehicleId)},
+            // The folder of its link, so the vehicles can be grouped as on the links page
+            {QStringLiteral("folder"), linkFolders.value(id, publishedLink.value(QLatin1String("folder")).toString())},
             {QStringLiteral("occupiedBy"), board.value(QLatin1String("occupied_by")).toString()},
             {QStringLiteral("occupiedByMe"), board.value(QLatin1String("occupied_by_me")).toBool()},
             {QStringLiteral("grantedTo"), board.value(QLatin1String("granted_to")).toArray().toVariantList()},
