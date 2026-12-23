@@ -16,11 +16,18 @@ GridLayout {
     }
 
     QGCLabel { text: qsTr("Server Address") }
+    // As wide as the editor allows, and whole when hovered: a long host name is not cut off
     QGCTextField {
         id:                     hostField
-        Layout.preferredWidth:  _secondColumnWidth
+        Layout.fillWidth:       true
+        Layout.minimumWidth:    _secondColumnWidth
         text:                   subEditConfig ? subEditConfig.host : ""
         placeholderText:        qsTr("localhost or 192.168.1.1")
+
+        HoverHandler { id: hostHover }
+        ToolTip.visible:        hostHover.hovered && hostField.text !== ""
+        ToolTip.delay:          400
+        ToolTip.text:           hostField.text
 
         // Allow IPv4, IPv6, hostnames, and domain names
         // This is permissive - actual validation happens at connection time

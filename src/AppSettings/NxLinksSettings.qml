@@ -1017,6 +1017,8 @@ Rectangle {
 
                     Loader {
                         id:     linkSettingsLoader
+                        // The editor's width: long server addresses get the room
+                        Layout.fillWidth:   true
                         source: root.editingConfig && root.editingConfig.settingsURL ? root.editingConfig.settingsURL : ""
                         asynchronous: true
 

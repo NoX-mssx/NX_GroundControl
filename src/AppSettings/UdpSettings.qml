@@ -46,11 +46,21 @@ ColumnLayout {
         model: subEditConfig ? subEditConfig.hostList : []
 
         delegate: RowLayout {
-            spacing: _colSpacing
+            Layout.fillWidth:   true
+            spacing:            _colSpacing
 
+            // A long address wraps instead of running under the button; hovered, it shows whole
             QGCLabel {
-                Layout.preferredWidth:  _secondColumnWidth
+                id:                     hostLabel
+                Layout.fillWidth:       true
+                Layout.minimumWidth:    _secondColumnWidth
                 text:                   modelData
+                wrapMode:               Text.WrapAnywhere
+
+                HoverHandler { id: hostHover }
+                ToolTip.visible:        hostHover.hovered
+                ToolTip.delay:          400
+                ToolTip.text:           modelData
             }
 
             QGCButton {
@@ -61,11 +71,13 @@ ColumnLayout {
     }
 
     RowLayout {
-        spacing: _colSpacing
+        Layout.fillWidth:   true
+        spacing:            _colSpacing
 
         QGCTextField {
             id:                     hostField
-            Layout.preferredWidth:  _secondColumnWidth
+            Layout.fillWidth:       true
+            Layout.minimumWidth:    _secondColumnWidth
             placeholderText:        qsTr("IP or hostname, e.g. 127.0.0.1:14550 or my-drone.local:14550")
         }
         QGCButton {
