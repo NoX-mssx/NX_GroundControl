@@ -4,6 +4,7 @@
 #include "JoystickManager.h"
 #include "LinkConfiguration.h"
 #include "LinkInterface.h"
+#include "LinkManager.h"
 #include "MultiVehicleManager.h"
 #include "QGCLoggingCategory.h"
 #include "RoomScope.h"
@@ -1147,7 +1148,7 @@ void VehicleModelManager::setRoomModels(const QVariantMap &models)
     _updateActiveModel();
 }
 
-QString VehicleModelManager::adoptRoomModel(const QVariantMap &model, const QString &room)
+QString VehicleModelManager::adoptRoomModel(const QVariantMap &model, const QString &room, const QString &previous)
 {
     const QString name = model.value(kNameKey).toString().trimmed();
     if (name.isEmpty()) {
@@ -1157,21 +1158,34 @@ QString VehicleModelManager::adoptRoomModel(const QVariantMap &model, const QStr
     stored[kNameKey] = name;
     stored[QLatin1String(RoomScope::kRoomKey)] = room;
 
+    int index = _indexOf(name, room);
+    // Renamed where it was published: the vehicle's model takes the new name, unless another link of the room uses it
+    if ((index < 0) && !previous.isEmpty() && (previous != name) && LinkManager::instance()) {
+        int users = 0;
+        for (const SharedLinkConfigurationPtr &config : LinkManager::instance()->linkConfigurationList()) {
+            if (config && (config->room() == room) && (config->vehicleModel() == previous)) {
+                users++;
+            }
+        }
+        if (users <= 1) {
+            index = _indexOf(previous, room);
+        }
+    }
     // Compared as JSON: numbers read from the hub are doubles, the stored ones may be integers
-    const int index = _indexOf(name, room);
     if ((index >= 0) && (QJsonObject::fromVariantMap(_models.at(index).toMap()) == QJsonObject::fromVariantMap(stored))) {
         return name;
     }
-    const QVariantList previous = _models;
+    const QVariantList before = _models;
+    const QString storedName = (index >= 0) ? _models.at(index).toMap().value(kNameKey).toString() : QString();
     if (index >= 0) {
         _models[index] = stored;
     } else {
         _models.append(stored);
     }
     if (!_save()) {
-        _models = previous;
+        _models = before;
         qCWarning(VehicleModelManagerLog) << "Could not store model" << name << "of a room vehicle";
-        return (index >= 0) ? name : QString();
+        return storedName;
     }
     emit modelsChanged();
     return name;
@@ -1212,9 +1226,34 @@ QString VehicleModelManager::saveModel(const QString &originalName, const QVaria
         _models = previous;
         return tr("Could not write the vehicle models file.");
     }
+    // Before the change is announced: the active vehicle's model is looked up by its link's model name
+    if ((originalIndex >= 0) && (name != originalName)) {
+        _renameInLinks(originalName, name, scope);
+    }
 
     emit modelsChanged();
     return QString();
+}
+
+void VehicleModelManager::_renameInLinks(const QString &from, const QString &to, const QString &scope)
+{
+    if (!LinkManager::instance()) {
+        return;
+    }
+    bool changed = false;
+    for (const SharedLinkConfigurationPtr &config : LinkManager::instance()->linkConfigurationList()) {
+        if (!config || (config->vehicleModel() != from)) {
+            continue;
+        }
+        // The scope's links, and a link elsewhere that found the model by its name only (none of it is left)
+        if ((config->room() == scope) || modelForLink(from, config->room()).isEmpty()) {
+            config->setVehicleModel(to);
+            changed = true;
+        }
+    }
+    if (changed) {
+        LinkManager::instance()->saveLinkConfigurationList();
+    }
 }
 
 void VehicleModelManager::deleteModel(const QString &name)

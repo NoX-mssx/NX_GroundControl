@@ -607,9 +607,41 @@ QString WireGuardTunnel::saveProfile(const QString &originalName, const QVariant
         _profiles() = previous;
         return tr("Could not write the tunnel settings file.");
     }
+    if ((originalIndex >= 0) && (name != originalName)) {
+        _renameInLinks(originalName, name, scope);
+    }
 
     emit profilesChanged();
     return QString();
+}
+
+void WireGuardTunnel::_renameInLinks(const QString &from, const QString &to, const QString &scope)
+{
+    if (!LinkManager::instance()) {
+        return;
+    }
+    bool changed = false;
+    for (const SharedLinkConfigurationPtr &config : LinkManager::instance()->linkConfigurationList()) {
+        if (!config) {
+            continue;
+        }
+        // The scope's links, and a link elsewhere that found the tunnel by its name only (none of it is left)
+        const bool follows = (config->room() == scope) || (_profileIndexForLink(from, config->room()) < 0);
+        if (!follows) {
+            continue;
+        }
+        if (config->wireGuardProfile() == from) {
+            (void) config->setProperty("wireGuardProfile", to);
+            changed = true;
+        }
+        if (config->adminWireGuardProfile() == from) {
+            (void) config->setProperty("adminWireGuardProfile", to);
+            changed = true;
+        }
+    }
+    if (changed) {
+        LinkManager::instance()->saveLinkConfigurationList();
+    }
 }
 
 QString WireGuardTunnel::deleteProfile(const QString &name)

@@ -138,10 +138,13 @@ public:
     /// They are looked up like the user's own models but never saved or listed.
     void setRoomModels(const QVariantMap &models);
     /// NX: a model received with a room vehicle from the hub, kept among the models of @p room under its own name:
-    /// added, or replacing that room's model of that name when it differs. Returns its name, empty when it has none.
-    QString adoptRoomModel(const QVariantMap &model, const QString &room);
+    /// added, or replacing that room's model of that name when it differs. @p previous: the model the vehicle's link
+    /// had; renamed by the admin who published it, it takes the new name instead of staying beside a copy (unless
+    /// another link uses it). Returns its name, empty when it has none.
+    QString adoptRoomModel(const QVariantMap &model, const QString &room, const QString &previous = QString());
 
-    /// Adds a model, or replaces the one called originalName (which may differ from the new name).
+    /// Adds a model, or replaces the one called originalName (which may differ from the new name): a renamed model
+    /// stays one model, and the links that use it follow the new name.
     /// @return an empty string on success, otherwise a message for the user
     Q_INVOKABLE QString saveModel(const QString &originalName, const QVariantMap &model);
 
@@ -193,6 +196,8 @@ private slots:
 private:
     int _indexOf(const QString &name, const QString &room) const;
     QString _uniqueName(const QString &name, const QString &room) const;
+    /// A model of @p scope renamed: the links that used it by the old name take the new one
+    void _renameInLinks(const QString &from, const QString &to, const QString &scope);
     QVariantList _activeCameras() const;
     QString _cameraUri(int cameraIndex) const;
     void _applyCameraStreams();

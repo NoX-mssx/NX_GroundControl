@@ -2255,7 +2255,8 @@ void fillLink(LinkConfiguration *config, const QVariantMap &bundle, const QStrin
     // The model goes among the room's models under its own name, replacing an older one of that name
     QString model;
     if (VehicleModelManager::instance()) {
-        model = VehicleModelManager::instance()->adoptRoomModel(bundle.value(QStringLiteral("model")).toMap(), room);
+        model = VehicleModelManager::instance()->adoptRoomModel(bundle.value(QStringLiteral("model")).toMap(), room,
+                                                                config->vehicleModel());
     }
     config->setVehicleModel(model);
     // And its video template among the room's templates, the same way

@@ -53,7 +53,7 @@ public:
     Q_INVOKABLE QString copyProfileToRoom(const QString &name, const QString &fromRoom, const QString &toRoom);
 
     /// Adds a profile, or replaces the one called originalName, and registers its tunnel with Windows
-    /// (prompts for elevation).
+    /// (prompts for elevation). A renamed profile stays one profile, and the links that use it follow the new name.
     /// @return an empty string on success, otherwise a message for the user
     Q_INVOKABLE QString saveProfile(const QString &originalName, const QVariantMap &profile);
 
@@ -160,6 +160,8 @@ private:
     /// Another profile than the one at exceptIndex is registered as this Windows tunnel
     static bool _tunnelUsedElsewhere(const QString &tunnel, int exceptIndex);
     static bool _saveProfiles();
+    /// A profile of @p scope renamed: the links that use it by the old name, to drive or as admin, take the new one
+    static void _renameInLinks(const QString &from, const QString &to, const QString &scope);
     /// Tells every instance (the QML singleton) that profiles changed outside of it
     static void _notifyProfilesChanged();
     static QList<WireGuardTunnel *> &_instances();
