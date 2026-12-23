@@ -97,6 +97,11 @@ class RoomManager : public QObject
     ///                updatedAt (seconds since 1970), updatedBy }] }
     /// Dates are "yyyy-MM-dd" or empty; tag is "garage", "working", "broken", "retired" or empty.
     Q_PROPERTY(QVariantMap  table           READ table              NOTIFY tableChanged)
+    /// Admin: the operators' Pritunl profiles of the current room, handed out with the vehicles that go through
+    /// Pritunl (one per operator at a time):
+    ///     { supported (the hub keeps them), loaded,
+    ///       profiles: [{ profileId, name, servers, filename, wireGuard, heldBy, heldOn, since (seconds since 1970) }] }
+    Q_PROPERTY(QVariantMap  pritunlPool     READ pritunlPool        NOTIFY pritunlPoolChanged)
     /// Names of the video settings an admin can send (VideoSettings facts, in the order of the Video page)
     Q_PROPERTY(QStringList  videoSettingKeys READ videoSettingKeys  CONSTANT)
 
@@ -146,6 +151,7 @@ public:
     QVariantMap radioUpload() const { return _radioUpload; }
     QVariantMap memberVideo() const { return _memberVideo; }
     QVariantMap table() const { return _table; }
+    QVariantMap pritunlPool() const { return _pritunlPool; }
     static QStringList videoSettingKeys();
 
     /// Opens the live radio stream of the current room; the caller owns the reply. nullptr when not in a room.
@@ -209,6 +215,12 @@ public:
     /// empty on success, otherwise why it failed
     Q_INVOKABLE QString exportTablePdf(const QString &from, const QString &to, const QString &filePath) const;
 
+    // Operators' Pritunl profiles of the current room (admin)
+    Q_INVOKABLE void refreshPritunlPool();
+    /// Adds profile files as the Pritunl server gives them (.tar or .ovpn; paths or file URLs)
+    Q_INVOKABLE void addPritunlProfiles(const QVariantList &files);
+    Q_INVOKABLE void deletePritunlProfile(const QString &profileId);
+
     // Operator
     Q_INVOKABLE void connectBoard(const QString &boardId);
     Q_INVOKABLE void disconnectBoard();
@@ -237,6 +249,7 @@ signals:
     void radioUploadChanged();
     void memberVideoChanged();
     void tableChanged();
+    void pritunlPoolChanged();
     /// Connecting to a room vehicle failed or the vehicle was taken back; shown to the user as a dialog
     void connectFailed(const QString &message);
     /// Something the user asked for went through (e.g. a join request was sent)
@@ -310,6 +323,10 @@ private:
     void _setMemberVideo(const QString &deviceId, const QJsonObject &reply);
     /// Takes a table reply ({ rows, can_view, can_edit }); a failed one keeps the rows shown
     void _setTable(int status, const QJsonObject &reply);
+    void _setPritunlPool(int status, const QJsonObject &reply);
+    /// The vehicle is occupied (and its Pritunl profile in Pritunl Client when @p pritunl): its link connects
+    void _connectOccupied(const QString &boardId, const QString &serverKey, const QString &leaseId, int heartbeatSeconds,
+                          bool pritunl);
     /// Queues a change to the table; changes go to the hub one at a time, in the order they were made
     void _tableRequest(const QString &method, const QString &subPath, const QJsonObject &body);
     void _sendTableWrite();
@@ -366,6 +383,11 @@ private:
     bool _videoWatched = false;
     QVariantMap _memberVideo;
     QVariantMap _table;
+    QVariantMap _pritunlPool;
+    /// Hubs that keep the operators' Pritunl profiles of their rooms
+    QStringList _pritunlPoolServers;
+    /// The current lease brought one of the room's Pritunl profiles
+    bool _leasePritunl = false;
     QList<TableWrite> _tableWrites;                 ///< Not answered yet; the first one is on its way once sent
     bool _tableWriteSent = false;
     quint64 _tableChanges = 0;                      ///< Counts changes, so a table read that crossed one is dropped

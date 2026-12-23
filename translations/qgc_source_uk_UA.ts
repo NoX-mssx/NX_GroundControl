@@ -15071,6 +15071,11 @@ Do you wish to proceed?</source>
       <source>Pritunl: %1</source>
       <translation>Pritunl: %1</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. Operators get one of the room's Pritunl profiles with the vehicle (Access → Pritunl); without them, every computer that drives this vehicle needs a profile of this name in Pritunl Client.</source>
+      <translation>Підключається разом із лінком через Pritunl Client, у тому режимі, що використовувався там останнім; зупиняється при відключенні лінка, якщо не був підключений заздалегідь. Оператори отримують з бортом один із профілів Pritunl кімнати (Доступ → Pritunl); якщо їх немає, на кожному комп'ютері, з якого керують бортом, потрібен профіль із такою назвою в Pritunl Client.</translation>
+    </message>
   </context>
   <context>
     <name>OfflineMapEditor</name>
@@ -18390,6 +18395,26 @@ Click 'Ok' to upload the Plan anyway.</source>
       <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
       <source>Pritunl could not connect the profile &quot;%1&quot;: %2</source>
       <translation>Pritunl не зміг підключити профіль «%1»: %2</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client is not installed on this computer: install it to drive this vehicle.</source>
+      <translation>Pritunl Client не встановлено на цьому комп'ютері: встановіть його, щоб керувати цим бортом.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>The room's Pritunl profile could not be written to %1.</source>
+      <translation>Не вдалося записати профіль Pritunl кімнати до %1.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client did not take the room's profile &quot;%1&quot;: %2</source>
+      <translation>Pritunl Client не прийняв профіль кімнати «%1»: %2</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client does not show the room's profile &quot;%1&quot; after adding it.</source>
+      <translation>Pritunl Client не показує профіль кімнати «%1» після додавання.</translation>
     </message>
   </context>
   <context>
@@ -25881,6 +25906,31 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Vehicle &quot;%1&quot; was not sent to the room: the camera passwords and addresses of its model &quot;%2&quot; were saved on another computer and cannot be read here. Enter them again in Vehicle Models.</source>
       <translation>Борт «%1» не надіслано в кімнату: паролі й адреси камер його моделі «%2» збережено на іншому комп’ютері, і тут вони не читаються. Введіть їх знову в «Моделях техніки».</translation>
     </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>All the room's Pritunl profiles are in use. Ask the admin to add one more.</source>
+      <translation>Усі профілі Pritunl кімнати зайняті. Попросіть адміністратора додати ще один.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>All the room's Pritunl profiles are in use (by %1). Ask the admin to add one more.</source>
+      <translation>Усі профілі Pritunl кімнати зайняті (%1). Попросіть адміністратора додати ще один.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives.</source>
+      <translation>Це не профіль Pritunl: додайте файл .tar або .ovpn, який видає сервер Pritunl.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>The Pritunl profile was already deleted.</source>
+      <translation>Профіль Pritunl уже видалено.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>%1 could not be read as a Pritunl profile.</source>
+      <translation>Не вдалося прочитати %1 як профіль Pritunl.</translation>
+    </message>
   </context>
   <context>
     <name>RoverSettings</name>
@@ -26701,6 +26751,81 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
       <source>%1 (%2)</source>
       <translation>%1 (%2)</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Pritunl (%1)</source>
+      <translation>Pritunl (%1)</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Pritunl</source>
+      <translation>Pritunl</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Add Pritunl Profiles</source>
+      <translation>Додати профілі Pritunl</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Pritunl profiles (*.tar *.ovpn)</source>
+      <translation>Профілі Pritunl (*.tar *.ovpn)</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>The room server cannot keep Pritunl profiles yet. Install the new version of NX Hub on the VPS.</source>
+      <translation>Сервер кімнати поки не вміє зберігати профілі Pritunl. Встановіть нову версію NX Hub на VPS.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Profiles of the operators from the Pritunl server (the .tar or .ovpn file of each). An operator who takes a vehicle that goes through Pritunl gets a free profile: NX Rover adds it to his Pritunl Client, connects it, and removes it when he gives the vehicle back. One profile serves one operator at a time; with all of them in use, the next operator cannot take such a vehicle.</source>
+      <translation>Профілі операторів із сервера Pritunl (файл .tar або .ovpn кожного). Оператор, який бере борт через Pritunl, отримує вільний профіль: NX Rover додає його до Pritunl Client оператора, підключає та видаляє, коли оператор звільняє борт. Один профіль одночасно в одного оператора; якщо всі зайняті, наступний оператор не зможе взяти такий борт.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Free: %1 of %2</source>
+      <translation>Вільно: %1 з %2</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>No profiles: each computer uses a Pritunl profile of its own.</source>
+      <translation>Профілів немає: кожен комп'ютер використовує власний профіль Pritunl.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Add profiles</source>
+      <translation>Додати профілі</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>In use: %1 on %2 since %3</source>
+      <translation>Зайнятий: %1 на %2 з %3</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>WireGuard</source>
+      <translation>WireGuard</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>OpenVPN</source>
+      <translation>OpenVPN</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Delete Pritunl Profile</source>
+      <translation>Видалити профіль Pritunl</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>&quot;%1&quot; is in use by %2. Delete it from the room? He keeps driving until he gives the vehicle back.</source>
+      <translation>«%1» зараз у %2. Видалити його з кімнати? Оператор продовжить керувати, доки не звільнить борт.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Delete &quot;%1&quot; from the room?</source>
+      <translation>Видалити «%1» з кімнати?</translation>
     </message>
   </context>
   <context>

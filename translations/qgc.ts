@@ -15032,6 +15032,11 @@ Do you wish to proceed?</source>
       <source>Pritunl: %1</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. Operators get one of the room's Pritunl profiles with the vehicle (Access → Pritunl); without them, every computer that drives this vehicle needs a profile of this name in Pritunl Client.</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>OfflineMapEditor</name>
@@ -24899,6 +24904,26 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Pritunl could not connect the profile &quot;%1&quot;: %2</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client is not installed on this computer: install it to drive this vehicle.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>The room's Pritunl profile could not be written to %1.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client did not take the room's profile &quot;%1&quot;: %2</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>Pritunl Client does not show the room's profile &quot;%1&quot; after adding it.</source>
+      <translation type="unfinished" />
+    </message>
   </context>
   <context>
     <name>StarlinkLogPanel</name>
@@ -25694,6 +25719,31 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../src/Rooms/RoomManager.cc" line="1" />
       <source>Vehicle &quot;%1&quot; was not sent to the room: the camera passwords and addresses of its model &quot;%2&quot; were saved on another computer and cannot be read here. Enter them again in Vehicle Models.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>All the room's Pritunl profiles are in use. Ask the admin to add one more.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>All the room's Pritunl profiles are in use (by %1). Ask the admin to add one more.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>The Pritunl profile was already deleted.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>%1 could not be read as a Pritunl profile.</source>
       <translation type="unfinished" />
     </message>
   </context>
@@ -26515,6 +26565,81 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
       <source>%1 (%2)</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Pritunl (%1)</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Pritunl</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Add Pritunl Profiles</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Pritunl profiles (*.tar *.ovpn)</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>The room server cannot keep Pritunl profiles yet. Install the new version of NX Hub on the VPS.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Profiles of the operators from the Pritunl server (the .tar or .ovpn file of each). An operator who takes a vehicle that goes through Pritunl gets a free profile: NX Rover adds it to his Pritunl Client, connects it, and removes it when he gives the vehicle back. One profile serves one operator at a time; with all of them in use, the next operator cannot take such a vehicle.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Free: %1 of %2</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>No profiles: each computer uses a Pritunl profile of its own.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Add profiles</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>In use: %1 on %2 since %3</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>WireGuard</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>OpenVPN</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Delete Pritunl Profile</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>&quot;%1&quot; is in use by %2. Delete it from the room? He keeps driving until he gives the vehicle back.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
+      <source>Delete &quot;%1&quot; from the room?</source>
       <translation type="unfinished" />
     </message>
   </context>

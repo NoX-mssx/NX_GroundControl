@@ -892,7 +892,7 @@ Rectangle {
                               ? qsTr("Pritunl Client is not installed on this computer: this link cannot connect its tunnel here.")
                               : (PritunlTunnel.listError !== ""
                                  ? PritunlTunnel.listError
-                                 : qsTr("Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. The profile must be added in Pritunl Client on every computer that drives this vehicle."))
+                                 : qsTr("Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. Operators get one of the room's Pritunl profiles with the vehicle (Access → Pritunl); without them, every computer that drives this vehicle needs a profile of this name in Pritunl Client."))
                     }
 
                     // A vehicle connected through the room server is taken there first: never on its own at start

@@ -3,11 +3,13 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
+#include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QProcess>
+#include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
 #include <QtQml/QJSEngine>
@@ -28,6 +30,11 @@ PritunlTunnel* s_instance = nullptr;
 constexpr qint64 kRecheckMs = 20000;
 /// The tool syncs the profile with its server before connecting, which can take a while on a slow uplink
 constexpr int kToolTimeoutMs = 60000;
+/// A room's profile stays in Pritunl Client this long after its vehicle is given back: moving to the next vehicle
+/// keeps it connected
+constexpr int kLeasedRemoveDelayMs = 30000;
+/// Ids of the room's profiles NX added to Pritunl Client and has not removed yet
+constexpr const char* kAddedKey = "PritunlTunnel/addedProfiles";
 
 qint64 nowMs()
 {
@@ -62,6 +69,17 @@ void hideConsole(QProcess&) {}
 PritunlTunnel::PritunlTunnel(QObject* parent) : QObject(parent)
 {
     s_instance = this;
+    // A room's profile still in Pritunl Client goes with NX (a leftover is removed at the next start too)
+    (void) connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() {
+        if (!_leased.ours || _leased.id.isEmpty() || !available()) {
+            return;
+        }
+        QProcess process;
+        hideConsole(process);
+        process.setProgram(_cliPath());
+        process.setArguments({QStringLiteral("remove"), _leased.id});
+        (void) process.startDetached();
+    });
 }
 
 PritunlTunnel* PritunlTunnel::instance()
@@ -276,8 +294,14 @@ void PritunlTunnel::_start(const QString& key, const QString& id, const QString&
 
              qCInfo(PritunlTunnelLog) << "Connecting Pritunl profile"
                                       << profile.value(QStringLiteral("name")).toString() << "for link" << linkName;
-             // In the profile's own mode (the one last used in the Pritunl window)
-             _run({QStringLiteral("start"), use.resolvedId},
+             // In the profile's own mode (the one last used in the Pritunl window); a room's profile of a server with
+             // WireGuard in that mode, as Pritunl Client would take OpenVPN for a profile never connected
+             QStringList arguments{QStringLiteral("start"), use.resolvedId};
+             const QString mode = _modes.value(profile.value(QStringLiteral("name")).toString());
+             if (!mode.isEmpty()) {
+                 arguments.append(QStringLiteral("--mode=") + mode);
+             }
+             _run(arguments,
                   [this, key, linkName, quiet, profile](bool started, const QByteArray&, const QString& startError) {
                       if (!_uses.contains(key)) {
                           return;
@@ -337,5 +361,202 @@ void PritunlTunnel::_stopNow(const QString& key)
         qCInfo(PritunlTunnelLog) << "Stopping Pritunl profile" << use.resolvedId;
     } else {
         qCWarning(PritunlTunnelLog) << "Could not stop Pritunl profile" << use.resolvedId << process.errorString();
+    }
+}
+
+// ---- the room's operator profiles -----------------------------------------------------------------------------
+
+QStringList PritunlTunnel::_addedIds()
+{
+    return QSettings().value(QLatin1String(kAddedKey)).toStringList();
+}
+
+void PritunlTunnel::_setAddedIds(const QStringList& ids)
+{
+    QSettings settings;
+    if (ids.isEmpty()) {
+        settings.remove(QLatin1String(kAddedKey));
+    } else {
+        settings.setValue(QLatin1String(kAddedKey), ids);
+    }
+}
+
+void PritunlTunnel::adoptLeased(const QString& name, const QString& filename, const QByteArray& data,
+                                const QString& mode, AdoptDone done)
+{
+    instance()->_adopt(name, filename, data, mode, std::move(done));
+}
+
+void PritunlTunnel::_adopt(const QString& name, const QString& filename, const QByteArray& data, const QString& mode,
+                           AdoptDone done)
+{
+    if (_removeTimer) {
+        _removeTimer->stop();
+    }
+    if (!available()) {
+        done(tr("Pritunl Client is not installed on this computer: install it to drive this vehicle."), QString(),
+             QString());
+        return;
+    }
+    if (!_leased.name.isEmpty() && (_leased.name != name)) {
+        // Another of the room's profiles from the last vehicle
+        _removeLeased();
+    }
+    if (mode.isEmpty()) {
+        (void) _modes.remove(name);
+    } else {
+        _modes.insert(name, mode);
+    }
+
+    // Listed first: the profile may be there already, kept from the last vehicle or one of the user's own
+    _run({QStringLiteral("list"), QStringLiteral("-j")},
+         [this, name, filename, data, done](bool ok, const QByteArray& output, const QString& error) {
+        if (!ok) {
+            done(tr("Pritunl could not list its profiles: %1").arg(error), QString(), QString());
+            return;
+        }
+        _setProfiles(output);
+        const QVariantMap existing = _find(QString(), name);
+        if (!existing.isEmpty()) {
+            const QString id = existing.value(QStringLiteral("id")).toString();
+            if (_leased.name == name) {
+                _leased.id = id;
+            } else {
+                _leased = Leased{name, id, false};
+            }
+            done(QString(), id, name);
+            return;
+        }
+
+        QStringList before;
+        for (const QVariant& profile : std::as_const(_profiles)) {
+            before.append(profile.toMap().value(QStringLiteral("id")).toString());
+        }
+        // The tool takes a file; it is deleted once Pritunl Client has its own copy
+        const QString folder =
+            QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("pritunl"));
+        (void) QDir().mkpath(folder);
+        const QString path = QDir(folder).filePath(
+            QStringLiteral("room-profile") +
+            (filename.endsWith(QLatin1String(".tar"), Qt::CaseInsensitive) ? QStringLiteral(".tar") : QStringLiteral(".ovpn")));
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || (file.write(data) != data.size())) {
+            done(tr("The room's Pritunl profile could not be written to %1.").arg(QDir::toNativeSeparators(folder)),
+                 QString(), QString());
+            return;
+        }
+        file.close();
+
+        qCInfo(PritunlTunnelLog) << "Adding the room's Pritunl profile" << name;
+        _run({QStringLiteral("add"), QDir::toNativeSeparators(path)},
+             [this, name, path, before, done](bool added, const QByteArray&, const QString& addError) {
+            (void) QFile::remove(path);
+            if (!added) {
+                done(tr("Pritunl Client did not take the room's profile \"%1\": %2").arg(name, addError), QString(),
+                     QString());
+                return;
+            }
+            _run({QStringLiteral("list"), QStringLiteral("-j")},
+                 [this, name, before, done](bool listed, const QByteArray& output, const QString& listError) {
+                if (!listed) {
+                    done(tr("Pritunl could not list its profiles: %1").arg(listError), QString(), QString());
+                    return;
+                }
+                _setProfiles(output);
+                QVariantMap profile = _find(QString(), name);
+                if (profile.isEmpty()) {
+                    // Named otherwise in Pritunl Client: the one that was not there before
+                    for (const QVariant& value : std::as_const(_profiles)) {
+                        if (!before.contains(value.toMap().value(QStringLiteral("id")).toString())) {
+                            profile = value.toMap();
+                            break;
+                        }
+                    }
+                }
+                if (profile.isEmpty()) {
+                    done(tr("Pritunl Client does not show the room's profile \"%1\" after adding it.").arg(name),
+                         QString(), QString());
+                    return;
+                }
+                const QString id = profile.value(QStringLiteral("id")).toString();
+                const QString shownName = profile.value(QStringLiteral("name")).toString();
+                if ((shownName != name) && _modes.contains(name)) {
+                    _modes.insert(shownName, _modes.value(name));
+                }
+                _leased = Leased{shownName, id, true};
+                QStringList ids = _addedIds();
+                if (!ids.contains(id)) {
+                    ids.append(id);
+                    _setAddedIds(ids);
+                }
+                done(QString(), id, shownName);
+            });
+        });
+    });
+}
+
+void PritunlTunnel::releaseLeased()
+{
+    PritunlTunnel* const tunnel = instance();
+    if (tunnel->_leased.name.isEmpty()) {
+        return;
+    }
+    if (!tunnel->_removeTimer) {
+        tunnel->_removeTimer = new QTimer(tunnel);
+        tunnel->_removeTimer->setSingleShot(true);
+        tunnel->_removeTimer->setInterval(kLeasedRemoveDelayMs);
+        (void) connect(tunnel->_removeTimer, &QTimer::timeout, tunnel, &PritunlTunnel::_removeLeased);
+    }
+    tunnel->_removeTimer->start();
+}
+
+void PritunlTunnel::_removeLeased()
+{
+    if (_removeTimer) {
+        _removeTimer->stop();
+    }
+    const Leased leased = std::exchange(_leased, Leased());
+    (void) _modes.remove(leased.name);
+    if (leased.ours && !leased.id.isEmpty()) {
+        _removeAdded(leased.id);
+    }
+}
+
+void PritunlTunnel::_removeAdded(const QString& id)
+{
+    qCInfo(PritunlTunnelLog) << "Removing the room's Pritunl profile" << id;
+    // Stopped first, then removed; the list says whether it went
+    _run({QStringLiteral("stop"), id}, [this, id](bool, const QByteArray&, const QString&) {
+        _run({QStringLiteral("remove"), id}, [this, id](bool removed, const QByteArray&, const QString& error) {
+            if (!removed) {
+                qCWarning(PritunlTunnelLog) << "Could not remove the room's Pritunl profile" << id << error;
+            }
+            _run({QStringLiteral("list"), QStringLiteral("-j")},
+                 [this, id](bool listed, const QByteArray& output, const QString&) {
+                if (!listed) {
+                    return;
+                }
+                _setProfiles(output);
+                if (_find(id, QString()).isEmpty()) {
+                    QStringList ids = _addedIds();
+                    (void) ids.removeAll(id);
+                    _setAddedIds(ids);
+                }
+            });
+        });
+    });
+}
+
+void PritunlTunnel::removeLeftovers()
+{
+    PritunlTunnel* const tunnel = instance();
+    const QStringList ids = _addedIds();
+    if (ids.isEmpty() || !available()) {
+        return;
+    }
+    for (const QString& id : ids) {
+        if (id != tunnel->_leased.id) {
+            tunnel->_removeAdded(id);
+        }
     }
 }

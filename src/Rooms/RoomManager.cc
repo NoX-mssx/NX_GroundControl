@@ -3,6 +3,7 @@
 #include "LinkConfiguration.h"
 #include "LinkInterface.h"
 #include "LinkManager.h"
+#include "PritunlTunnel.h"
 #include "QGCApplication.h"
 #include "QGCLoggingCategory.h"
 #include "SecretProtector.h"
@@ -139,6 +140,8 @@ RoomManager::RoomManager(QObject *parent)
     _network->setProxy(QNetworkProxy::NoProxy);
 
     _load();
+    // Operators' profiles of a room this computer did not get to remove (NX was closed while driving)
+    QTimer::singleShot(5000, this, []() { PritunlTunnel::removeLeftovers(); });
 
     _refreshTimer.setInterval(kRefreshMs);
     (void) connect(&_refreshTimer, &QTimer::timeout, this, &RoomManager::refresh);
@@ -673,6 +676,16 @@ QString RoomManager::_errorText(int status, const QJsonObject &reply) const
     if ((code == QLatin1String("network")) || (status == 0)) {
         return tr("The room server is not reachable (%1).").arg(reply.value(QLatin1String("message")).toString());
     }
+    if (code == QLatin1String("no_pritunl")) {
+        QStringList holders;
+        for (const QJsonValue &holder : reply.value(QLatin1String("holders")).toArray()) {
+            holders.append(holder.toString());
+        }
+        return holders.isEmpty()
+            ? tr("All the room's Pritunl profiles are in use. Ask the admin to add one more.")
+            : tr("All the room's Pritunl profiles are in use (by %1). Ask the admin to add one more.")
+                  .arg(holders.join(QStringLiteral(", ")));
+    }
     if (code == QLatin1String("busy")) {
         const QString holder = reply.value(QLatin1String("holder")).toString();
         return holder.isEmpty()
@@ -709,6 +722,8 @@ QString RoomManager::_errorText(int status, const QJsonObject &reply) const
         {QStringLiteral("no_row"), QT_TR_NOOP("The row was deleted by someone else.")},
         {QStringLiteral("bad_row"), QT_TR_NOOP("The server did not accept this row.")},
         {QStringLiteral("table_full"), QT_TR_NOOP("The table is full. Delete some rows first.")},
+        {QStringLiteral("bad_profile"), QT_TR_NOOP("This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives.")},
+        {QStringLiteral("no_profile"), QT_TR_NOOP("The Pritunl profile was already deleted.")},
     };
     if (const auto it = messages.constFind(code); it != messages.cend()) {
         return tr(it.value());
@@ -1148,6 +1163,12 @@ void RoomManager::_refreshCurrentRoom()
                 _tunnelSharingServers.append(serverKey);
             } else if (!sharing) {
                 (void) _tunnelSharingServers.removeAll(serverKey);
+            }
+            const bool pritunlPool = features.contains(QJsonValue(QStringLiteral("pritunl_pool")));
+            if (pritunlPool && !_pritunlPoolServers.contains(serverKey)) {
+                _pritunlPoolServers.append(serverKey);
+            } else if (!pritunlPool) {
+                (void) _pritunlPoolServers.removeAll(serverKey);
             }
             _setBoards(reply.value(QLatin1String("boards")).toArray(), reply.value(QLatin1String("deleted")).toArray());
         } else if ((status == 403) || (status == 404)) {
@@ -2670,6 +2691,99 @@ QString RoomManager::_installDeviceTunnel(const QString &key, const QVariantMap 
     return QString();
 }
 
+// ---- operators' Pritunl profiles of the room ------------------------------------------------------------------
+
+void RoomManager::_setPritunlPool(int status, const QJsonObject &reply)
+{
+    QVariantMap pool;
+    pool[QStringLiteral("supported")] = _pritunlPoolServers.contains(_serverKeyOf(_currentRoom)) || (status == 200);
+    pool[QStringLiteral("loaded")] = (status == 200);
+    QVariantList profiles;
+    for (const QJsonValue &value : reply.value(QLatin1String("profiles")).toArray()) {
+        const QJsonObject profile = value.toObject();
+        profiles.append(QVariantMap{
+            {QStringLiteral("profileId"), profile.value(QLatin1String("id")).toString()},
+            {QStringLiteral("name"), profile.value(QLatin1String("name")).toString()},
+            {QStringLiteral("servers"), profile.value(QLatin1String("servers")).toArray().toVariantList()},
+            {QStringLiteral("filename"), profile.value(QLatin1String("filename")).toString()},
+            {QStringLiteral("wireGuard"), profile.value(QLatin1String("mode")).toString() == QLatin1String("wg")},
+            {QStringLiteral("heldBy"), profile.value(QLatin1String("held_by")).toString()},
+            {QStringLiteral("heldOn"), profile.value(QLatin1String("held_on")).toString()},
+            {QStringLiteral("since"), profile.value(QLatin1String("since")).toDouble()},
+        });
+    }
+    pool[QStringLiteral("profiles")] = profiles;
+    if (pool != _pritunlPool) {
+        _pritunlPool = pool;
+        emit pritunlPoolChanged();
+    }
+}
+
+void RoomManager::refreshPritunlPool()
+{
+    if (_currentRoom.isEmpty() || (currentRole() != QLatin1String("admin"))) {
+        _setPritunlPool(0, QJsonObject());
+        return;
+    }
+    const QString roomKey = _currentRoom;
+    _request(_serverKeyOf(roomKey), QStringLiteral("GET"), QStringLiteral("/v1/rooms/%1/pritunl").arg(_roomIdOf(roomKey)),
+             QJsonObject(), [this, roomKey](int status, const QJsonObject &reply) {
+        if (roomKey == _currentRoom) {
+            _setPritunlPool(status, reply);
+        }
+    });
+}
+
+void RoomManager::addPritunlProfiles(const QVariantList &files)
+{
+    if (_currentRoom.isEmpty() || (currentRole() != QLatin1String("admin"))) {
+        return;
+    }
+    const QString roomKey = _currentRoom;
+    for (const QVariant &file : files) {
+        const QUrl url(file.toString());
+        const QString path = url.isLocalFile() ? url.toLocalFile() : file.toString();
+        QFile source(path);
+        // A profile is a few kilobytes; the hub takes up to 128 KB
+        if ((source.size() > (128 * 1024)) || !source.open(QIODevice::ReadOnly)) {
+            _setError(tr("%1 could not be read as a Pritunl profile.").arg(QFileInfo(path).fileName()));
+            continue;
+        }
+        const QByteArray data = source.readAll();
+        const QJsonObject body{
+            {QStringLiteral("filename"), QFileInfo(path).fileName()},
+            {QStringLiteral("data"), QString::fromLatin1(data.toBase64())},
+        };
+        _request(_serverKeyOf(roomKey), QStringLiteral("POST"), QStringLiteral("/v1/rooms/%1/pritunl").arg(_roomIdOf(roomKey)),
+                 body, [this, roomKey, path](int status, const QJsonObject &reply) {
+            if (status != 200) {
+                _setError(QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), _errorText(status, reply)));
+            }
+            if (roomKey == _currentRoom) {
+                refreshPritunlPool();
+            }
+        });
+    }
+}
+
+void RoomManager::deletePritunlProfile(const QString &profileId)
+{
+    if (_currentRoom.isEmpty() || profileId.isEmpty()) {
+        return;
+    }
+    const QString roomKey = _currentRoom;
+    _request(_serverKeyOf(roomKey), QStringLiteral("DELETE"),
+             QStringLiteral("/v1/rooms/%1/pritunl/%2").arg(_roomIdOf(roomKey), profileId), QJsonObject(),
+             [this, roomKey](int status, const QJsonObject &reply) {
+        if ((status != 200) && (status != 404)) {
+            _setError(_errorText(status, reply));
+        }
+        if (roomKey == _currentRoom) {
+            refreshPritunlPool();
+        }
+    });
+}
+
 void RoomManager::connectBoard(const QString &boardId)
 {
     const bool allowed = operatorMode() || (currentRole() == QLatin1String("admin"));
@@ -2714,38 +2828,91 @@ void RoomManager::connectBoard(const QString &boardId)
             return;
         }
 
-        LinkConfiguration *const config = _hubLink(boardId);
-        if (!config) {
+        if (!_hubLink(boardId)) {
             giveBack();
             _failConnect(tr("This vehicle is no longer available."));
             return;
         }
-        const QString tunnelError = _ensureTunnel(boardId, _boardBundles.value(boardId));
-        if (!tunnelError.isEmpty()) {
-            giveBack();
-            _failConnect(tunnelError);
+        const int heartbeatSeconds = reply.value(QLatin1String("heartbeat_s")).toInt(20);
+        // A vehicle reached through Pritunl came with one of the room's operator profiles: it goes into Pritunl
+        // Client first, and the vehicle's link connects it
+        const QJsonObject pritunl = reply.value(QLatin1String("pritunl")).toObject();
+        if (pritunl.isEmpty()) {
+            _connectOccupied(boardId, serverKey, leaseId, heartbeatSeconds, false);
             return;
         }
-        _applyRoomModels();
-        SharedLinkConfigurationPtr shared = sharedConfig(config);
-        if (shared) {
-            // Switched on by the operator: kept until switched off, waiting for a vehicle that is off or booting
-            shared->setSuppressAutoReconnect(false);
-            shared->resetReconnectBackoff();
-            shared->setAutoConnectStarted(true);
-        }
-        if (!shared || !LinkManager::instance()->createConnectedLink(shared)) {
-            if (shared) {
-                shared->setAutoConnectStarted(false);
+        PritunlTunnel::adoptLeased(pritunl.value(QLatin1String("name")).toString(),
+                                   pritunl.value(QLatin1String("filename")).toString(),
+                                   QByteArray::fromBase64(pritunl.value(QLatin1String("data")).toString().toLatin1()),
+                                   pritunl.value(QLatin1String("mode")).toString(),
+                                   [this, boardId, serverKey, leaseId, heartbeatSeconds, giveBack](
+                                       const QString &error, const QString &id, const QString &name) {
+            if (_connectingBoard != boardId) {
+                giveBack();
+                PritunlTunnel::releaseLeased();
+                return;
             }
-            // LinkManager has told the user what went wrong
-            giveBack();
-            _failConnect(QString());
-            return;
-        }
-        _connectingBoard.clear();
-        _startLease(boardId, serverKey, leaseId, reply.value(QLatin1String("heartbeat_s")).toInt(20), config);
+            LinkConfiguration *const config = _hubLink(boardId);
+            if (!error.isEmpty() || !config) {
+                giveBack();
+                PritunlTunnel::releaseLeased();
+                _failConnect(error.isEmpty() ? tr("This vehicle is no longer available.") : error);
+                return;
+            }
+            config->setPritunlProfile(id, name);
+            _connectOccupied(boardId, serverKey, leaseId, heartbeatSeconds, true);
+        });
     });
+}
+
+void RoomManager::_connectOccupied(const QString &boardId, const QString &serverKey, const QString &leaseId,
+                                   int heartbeatSeconds, bool pritunl)
+{
+    const auto giveBack = [this, serverKey, boardId, leaseId, pritunl]() {
+        _request(serverKey, QStringLiteral("POST"), QStringLiteral("/v1/boards/%1/release").arg(boardId),
+                 QJsonObject{{QStringLiteral("lease_id"), leaseId}}, [](int, const QJsonObject &) {});
+        if (pritunl) {
+            PritunlTunnel::releaseLeased();
+        }
+    };
+    LinkConfiguration *const config = _hubLink(boardId);
+    if (!config) {
+        giveBack();
+        _failConnect(tr("This vehicle is no longer available."));
+        return;
+    }
+    if (!pritunl) {
+        // Without one of the room's profiles: the profile the vehicle's admin chose, by its name on this computer
+        const QVariantMap link = _boardBundles.value(boardId).value(QStringLiteral("link")).toMap();
+        config->setPritunlProfile(link.value(QStringLiteral("pritunlProfile")).toString(),
+                                  link.value(QStringLiteral("pritunlProfileName")).toString());
+    }
+    const QString tunnelError = _ensureTunnel(boardId, _boardBundles.value(boardId));
+    if (!tunnelError.isEmpty()) {
+        giveBack();
+        _failConnect(tunnelError);
+        return;
+    }
+    _applyRoomModels();
+    SharedLinkConfigurationPtr shared = sharedConfig(config);
+    if (shared) {
+        // Switched on by the operator: kept until switched off, waiting for a vehicle that is off or booting
+        shared->setSuppressAutoReconnect(false);
+        shared->resetReconnectBackoff();
+        shared->setAutoConnectStarted(true);
+    }
+    if (!shared || !LinkManager::instance()->createConnectedLink(shared)) {
+        if (shared) {
+            shared->setAutoConnectStarted(false);
+        }
+        // LinkManager has told the user what went wrong
+        giveBack();
+        _failConnect(QString());
+        return;
+    }
+    _connectingBoard.clear();
+    _startLease(boardId, serverKey, leaseId, heartbeatSeconds, config);
+    _leasePritunl = pritunl;
 }
 
 bool RoomManager::hubAdminTunnel(const QString &boardId) const
@@ -2828,6 +2995,11 @@ void RoomManager::_endLease(bool releaseOnHub)
                  QJsonObject{{QStringLiteral("lease_id"), _leaseId}}, [](int, const QJsonObject &) {});
     }
     const bool wasActive = !_activeBoard.isEmpty();
+    if (_leasePritunl) {
+        // Removed from Pritunl Client shortly, unless the next vehicle brings it again
+        _leasePritunl = false;
+        PritunlTunnel::releaseLeased();
+    }
     _activeBoard.clear();
     _leaseId.clear();
     _leaseServer.clear();
