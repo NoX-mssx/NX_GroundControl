@@ -1072,6 +1072,11 @@ Item {
             function onProblem(linkName, message) { mainWindow.addVehicleNotice(qsTr("%1: %2").arg(linkName).arg(message), 1, false) }
         }
 
+        Connections {
+            target: NetBirdTunnel
+            function onProblem(linkName, message) { mainWindow.addVehicleNotice(qsTr("%1: %2").arg(linkName).arg(message), 1, false) }
+        }
+
         // The menu stays just buttons: a command that did not go through is reported under the "!" instead
         Connections {
             target: CameraTalk

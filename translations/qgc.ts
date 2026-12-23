@@ -15037,6 +15037,51 @@ Do you wish to proceed?</source>
       <source>Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. Operators get one of the room's Pritunl profiles with the vehicle (Access → Pritunl); without them, every computer that drives this vehicle needs a profile of this name in Pritunl Client.</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>NetBird: %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>NetBird Network</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>None, or the network's name, e.g. Volia</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Management Server</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>NetBird cloud, or https://your-server:443</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Setup Key</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Reusable key from the NetBird dashboard</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>The NetBird client is not installed on this computer: this link cannot connect its network here.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Connected with the link through the NetBird client, in its profile &quot;%1&quot;; disconnected when the link closes, unless it was connected already, and the profile used before comes back. Each computer is registered in the network with the setup key the first time; operators of the room get the key with the vehicle. Use a reusable key with a limit or an end date, and remove a computer in the NetBird dashboard to shut it out.</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>OfflineMapEditor</name>
@@ -27944,4 +27989,32 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <translation type="unfinished" />
     </message>
 </context>
+<context>
+  <name>NetBirdTunnel</name>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>The NetBird client is not installed on this computer (no netbird.exe).</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>The NetBird client could not be run: %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>The NetBird client did not answer.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>NetBird network &quot;%1&quot; did not connect: %2</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>Without a setup key in the link this computer must be registered in the network already.</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 </TS>

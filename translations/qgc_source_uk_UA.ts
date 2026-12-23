@@ -15076,6 +15076,51 @@ Do you wish to proceed?</source>
       <source>Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. Operators get one of the room's Pritunl profiles with the vehicle (Access → Pritunl); without them, every computer that drives this vehicle needs a profile of this name in Pritunl Client.</source>
       <translation>Підключається разом із лінком через Pritunl Client, у тому режимі, що використовувався там останнім; зупиняється при відключенні лінка, якщо не був підключений заздалегідь. Оператори отримують з бортом один із профілів Pritunl кімнати (Доступ → Pritunl); якщо їх немає, на кожному комп'ютері, з якого керують бортом, потрібен профіль із такою назвою в Pritunl Client.</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>NetBird: %1</source>
+      <translation>NetBird: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>NetBird Network</source>
+      <translation>Мережа NetBird</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>None, or the network's name, e.g. Volia</source>
+      <translation>Немає, або назва мережі, наприклад Volia</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Management Server</source>
+      <translation>Сервер керування</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>NetBird cloud, or https://your-server:443</source>
+      <translation>Хмара NetBird або https://ваш-сервер:443</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Setup Key</source>
+      <translation>Ключ встановлення</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Reusable key from the NetBird dashboard</source>
+      <translation>Багаторазовий ключ з панелі NetBird</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>The NetBird client is not installed on this computer: this link cannot connect its network here.</source>
+      <translation>Клієнт NetBird не встановлено на цьому комп'ютері: цей лінк не зможе підключити свою мережу тут.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Connected with the link through the NetBird client, in its profile &quot;%1&quot;; disconnected when the link closes, unless it was connected already, and the profile used before comes back. Each computer is registered in the network with the setup key the first time; operators of the room get the key with the vehicle. Use a reusable key with a limit or an end date, and remove a computer in the NetBird dashboard to shut it out.</source>
+      <translation>Підключається разом із лінком через клієнт NetBird, у профілі «%1»; відключається, коли лінк закривається (якщо не був підключений раніше), і повертається попередній профіль. Кожен комп'ютер реєструється в мережі ключем встановлення під час першого підключення; оператори кімнати отримують ключ разом із бортом. Використовуйте багаторазовий ключ з лімітом або терміном дії, а щоб закрити доступ комп'ютеру, видаліть його в панелі NetBird.</translation>
+    </message>
   </context>
   <context>
     <name>OfflineMapEditor</name>
@@ -28011,6 +28056,34 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <location filename="../src/Comms/LinkFolders.cc" line="1" />
       <source>There is already a folder &quot;%1&quot;.</source>
       <translation>Папка «%1» вже є.</translation>
+    </message>
+  </context>
+<context>
+  <name>NetBirdTunnel</name>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>The NetBird client is not installed on this computer (no netbird.exe).</source>
+      <translation>Клієнт NetBird не встановлено на цьому комп'ютері (немає netbird.exe).</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>The NetBird client could not be run: %1</source>
+      <translation>Не вдалося запустити клієнт NetBird: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>The NetBird client did not answer.</source>
+      <translation>Клієнт NetBird не відповів.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>NetBird network &quot;%1&quot; did not connect: %2</source>
+      <translation>Мережа NetBird «%1» не підключилася: %2</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>Without a setup key in the link this computer must be registered in the network already.</source>
+      <translation>Без ключа встановлення в лінку цей комп'ютер має бути вже зареєстрований у мережі.</translation>
     </message>
   </context>
 </TS>

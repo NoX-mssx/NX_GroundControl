@@ -1,5 +1,6 @@
 #include "LinkConfiguration.h"
 #include "QGCLoggingCategory.h"
+#include "SecretProtector.h"
 #ifndef QGC_NO_SERIAL_LINK
 #include "SerialLink.h"
 #endif
@@ -33,6 +34,9 @@ LinkConfiguration::LinkConfiguration(const LinkConfiguration *copy, QObject *par
     , _adminWireGuardProfile(copy->_adminWireGuardProfile)
     , _pritunlProfile(copy->_pritunlProfile)
     , _pritunlProfileName(copy->_pritunlProfileName)
+    , _netbirdNetwork(copy->_netbirdNetwork)
+    , _netbirdManagementUrl(copy->_netbirdManagementUrl)
+    , _netbirdSetupKey(copy->_netbirdSetupKey)
     , _pingAddress(copy->_pingAddress)
     , _starlinkAddress(copy->_starlinkAddress)
     , _boardId(copy->_boardId)
@@ -73,6 +77,9 @@ void LinkConfiguration::copyFrom(const LinkConfiguration *source)
     _adminWireGuardProfile = source->_adminWireGuardProfile;
     _pritunlProfile = source->_pritunlProfile;
     _pritunlProfileName = source->_pritunlProfileName;
+    _netbirdNetwork = source->_netbirdNetwork;
+    _netbirdManagementUrl = source->_netbirdManagementUrl;
+    _netbirdSetupKey = source->_netbirdSetupKey;
     _pingAddress = source->_pingAddress;
     _starlinkAddress = source->_starlinkAddress;
     _boardId = source->_boardId;
@@ -95,6 +102,9 @@ void LinkConfiguration::loadTunnelSettings(const QSettings &settings, const QStr
     _adminWireGuardProfile = settings.value(root + QStringLiteral("/admin_wireguard_profile")).toString();
     _pritunlProfile = settings.value(root + QStringLiteral("/pritunl_profile")).toString();
     _pritunlProfileName = settings.value(root + QStringLiteral("/pritunl_profile_name")).toString();
+    _netbirdNetwork = settings.value(root + QStringLiteral("/netbird_network")).toString();
+    _netbirdManagementUrl = settings.value(root + QStringLiteral("/netbird_management_url")).toString();
+    _netbirdSetupKey = SecretProtector::unprotect(settings.value(root + QStringLiteral("/netbird_setup_key")).toString());
     _pingAddress = settings.value(root + QStringLiteral("/ping_address")).toString();
     _starlinkAddress = settings.value(root + QStringLiteral("/starlink_address")).toString();
     _boardId = settings.value(root + QStringLiteral("/board_id")).toString();
@@ -131,6 +141,9 @@ void LinkConfiguration::saveTunnelSettings(QSettings &settings, const QString &r
     settings.setValue(root + QStringLiteral("/admin_wireguard_profile"), _adminWireGuardProfile);
     settings.setValue(root + QStringLiteral("/pritunl_profile"), _pritunlProfile);
     settings.setValue(root + QStringLiteral("/pritunl_profile_name"), _pritunlProfileName);
+    settings.setValue(root + QStringLiteral("/netbird_network"), _netbirdNetwork);
+    settings.setValue(root + QStringLiteral("/netbird_management_url"), _netbirdManagementUrl);
+    settings.setValue(root + QStringLiteral("/netbird_setup_key"), SecretProtector::protect(_netbirdSetupKey));
     settings.setValue(root + QStringLiteral("/ping_address"), _pingAddress);
     settings.setValue(root + QStringLiteral("/starlink_address"), _starlinkAddress);
     settings.setValue(root + QStringLiteral("/board_id"), _boardId);

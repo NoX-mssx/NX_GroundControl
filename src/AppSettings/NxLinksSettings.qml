@@ -133,6 +133,25 @@ Rectangle {
     property var editingConfig:     null
     /// The edited link names a Pritunl profile
     readonly property bool _pritunlSet: !!editingConfig && (editingConfig.pritunlProfile !== "" || editingConfig.pritunlProfileName !== "")
+    /// The edited link goes through a NetBird network
+    readonly property bool _netbirdSet: !!editingConfig && editingConfig.netbirdNetwork !== ""
+
+    /// A NetBird network named in the edited link: its server and setup key from another link of that network,
+    /// while the edited link has none of its own
+    function _fillNetbirdFrom(network) {
+        if (network === "" || editingConfig.netbirdManagementUrl !== "" || editingConfig.netbirdSetupKey !== "") {
+            return
+        }
+        const links = _linkManager.linkConfigurations
+        for (let i = 0; i < links.count; i++) {
+            const config = links.get(i)
+            if (config && config !== originalConfig && config.netbirdNetwork === network && config.netbirdSetupKey !== "") {
+                editingConfig.netbirdManagementUrl = config.netbirdManagementUrl
+                editingConfig.netbirdSetupKey = config.netbirdSetupKey
+                return
+            }
+        }
+    }
 
     function _closeEditor() {
         if (editingConfig) {
@@ -233,6 +252,7 @@ Rectangle {
             parts.push(config.wireGuardProfile)
         }
         if (pritunl !== "") parts.push(qsTr("Pritunl: %1").arg(pritunl))
+        if (config.netbirdNetwork !== "") parts.push(qsTr("NetBird: %1").arg(config.netbirdNetwork))
         if (config.boardId !== "") parts.push(qsTr("ID %1").arg(config.boardId))
         const board = _board(config)
         if (board && board.occupiedBy !== "") parts.push(qsTr("Driven by %1").arg(board.occupiedBy))
@@ -893,6 +913,72 @@ Rectangle {
                               : (PritunlTunnel.listError !== ""
                                  ? PritunlTunnel.listError
                                  : qsTr("Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. Operators get one of the room's Pritunl profiles with the vehicle (Access → Pritunl); without them, every computer that drives this vehicle needs a profile of this name in Pritunl Client."))
+                    }
+
+                    // A vehicle whose developer made its network with NetBird: the link connects that network's
+                    // profile of the NetBird client on this computer, registered with the setup key the first time.
+                    // Another link of the same network lends its server and key.
+                    ColumnLayout {
+                        Layout.fillWidth:   true
+                        spacing:            ScreenTools.defaultFontPixelHeight * 0.3
+                        visible:            !root.editingConfig.viaHub && (NetBirdTunnel.available || root._netbirdSet)
+
+                        RowLayout {
+                            Layout.fillWidth:   true
+                            spacing:            ScreenTools.defaultFontPixelWidth
+
+                            QGCLabel { text: qsTr("NetBird Network") }
+                            QGCTextField {
+                                Layout.fillWidth:   true
+                                text:               root.editingConfig.netbirdNetwork
+                                placeholderText:    qsTr("None, or the network's name, e.g. Volia")
+                                onTextEdited: {
+                                    root.editingConfig.netbirdNetwork = text.trim()
+                                    root._fillNetbirdFrom(text.trim())
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth:   true
+                            spacing:            ScreenTools.defaultFontPixelWidth
+                            visible:            root._netbirdSet
+
+                            QGCLabel { text: qsTr("Management Server") }
+                            QGCTextField {
+                                Layout.fillWidth:   true
+                                text:               root.editingConfig.netbirdManagementUrl
+                                placeholderText:    qsTr("NetBird cloud, or https://your-server:443")
+                                onTextEdited:       root.editingConfig.netbirdManagementUrl = text.trim()
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth:   true
+                            spacing:            ScreenTools.defaultFontPixelWidth
+                            visible:            root._netbirdSet
+
+                            QGCLabel { text: qsTr("Setup Key") }
+                            QGCTextField {
+                                Layout.fillWidth:   true
+                                text:               root.editingConfig.netbirdSetupKey
+                                echoMode:           TextInput.Password
+                                placeholderText:    qsTr("Reusable key from the NetBird dashboard")
+                                onTextEdited:       root.editingConfig.netbirdSetupKey = text.trim()
+                            }
+                        }
+
+                        QGCLabel {
+                            Layout.fillWidth:   true
+                            wrapMode:           Text.WordWrap
+                            visible:            root._netbirdSet
+                            color:              qgcPal.colorGrey
+                            font.pointSize:     ScreenTools.smallFontPointSize
+                            text: !NetBirdTunnel.available
+                                  ? qsTr("The NetBird client is not installed on this computer: this link cannot connect its network here.")
+                                  : qsTr("Connected with the link through the NetBird client, in its profile \"%1\"; disconnected when the link closes, unless it was connected already, and the profile used before comes back. Each computer is registered in the network with the setup key the first time; operators of the room get the key with the vehicle. Use a reusable key with a limit or an end date, and remove a computer in the NetBird dashboard to shut it out.")
+                                        .arg(NetBirdTunnel.profileName(root.editingConfig.netbirdNetwork))
+                        }
                     }
 
                     // A vehicle connected through the room server is taken there first: never on its own at start

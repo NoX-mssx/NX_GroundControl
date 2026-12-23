@@ -40,6 +40,12 @@ class LinkConfiguration : public QObject
     /// when added again under a new id; empty for none
     Q_PROPERTY(QString          pritunlProfile          MEMBER _pritunlProfile          NOTIFY tunnelSettingsChanged)
     Q_PROPERTY(QString          pritunlProfileName      MEMBER _pritunlProfileName      NOTIFY tunnelSettingsChanged)
+    /// NetBird network connected with this link (see NetBirdTunnel): its name (the NetBird profile "nx-<name>" on
+    /// every computer), its management server (empty: NetBird's cloud) and the setup key that registers a computer
+    /// in it; empty name for none. The key is stored encrypted, and reaches operators only with the vehicle's lease.
+    Q_PROPERTY(QString          netbirdNetwork          MEMBER _netbirdNetwork          NOTIFY tunnelSettingsChanged)
+    Q_PROPERTY(QString          netbirdManagementUrl    MEMBER _netbirdManagementUrl    NOTIFY tunnelSettingsChanged)
+    Q_PROPERTY(QString          netbirdSetupKey         MEMBER _netbirdSetupKey         NOTIFY tunnelSettingsChanged)
     /// Operator-facing board number of the vehicle behind this link (free text), shown next to the link name
     Q_PROPERTY(QString          boardId             MEMBER _boardId             NOTIFY tunnelSettingsChanged)
     /// Whether the link is offered in the connect menu of the fly view
@@ -114,6 +120,18 @@ public:
         if ((_pritunlProfile != id) || (_pritunlProfileName != name)) {
             _pritunlProfile = id;
             _pritunlProfileName = name;
+            emit tunnelSettingsChanged();
+        }
+    }
+    QString netbirdNetwork() const { return _netbirdNetwork; }
+    QString netbirdManagementUrl() const { return _netbirdManagementUrl; }
+    QString netbirdSetupKey() const { return _netbirdSetupKey; }
+    void setNetbird(const QString &network, const QString &managementUrl, const QString &setupKey)
+    {
+        if ((_netbirdNetwork != network) || (_netbirdManagementUrl != managementUrl) || (_netbirdSetupKey != setupKey)) {
+            _netbirdNetwork = network;
+            _netbirdManagementUrl = managementUrl;
+            _netbirdSetupKey = setupKey;
             emit tunnelSettingsChanged();
         }
     }
@@ -271,6 +289,9 @@ private:
     QString _adminWireGuardProfile;
     QString _pritunlProfile;
     QString _pritunlProfileName;
+    QString _netbirdNetwork;
+    QString _netbirdManagementUrl;
+    QString _netbirdSetupKey;
     QString _pingAddress;
     QString _starlinkAddress;
     QString _boardId;

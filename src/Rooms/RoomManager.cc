@@ -1981,6 +1981,10 @@ QJsonObject RoomManager::_packBundle(LinkConfiguration *config, QString *error) 
     // A Pritunl profile is not the room's to hand out: each computer needs it added in its own Pritunl Client
     link[QStringLiteral("pritunlProfile")] = config->pritunlProfile();
     link[QStringLiteral("pritunlProfileName")] = config->pritunlProfileName();
+    // A NetBird network: its name and server for everyone; its setup key apart, kept from operators until they
+    // take the vehicle (the hub hands it out with the lease)
+    link[QStringLiteral("netbirdNetwork")] = config->netbirdNetwork();
+    link[QStringLiteral("netbirdManagementUrl")] = config->netbirdManagementUrl();
     link[QStringLiteral("boardId")] = config->boardId();
     // The other admins of the room file it under the same folder; operators group their vehicles by it too
     link[QStringLiteral("folder")] = config->folder();
@@ -1991,6 +1995,9 @@ QJsonObject RoomManager::_packBundle(LinkConfiguration *config, QString *error) 
     link[QStringLiteral("throttlePercent2")] = config->throttlePercent2();
 
     QJsonObject bundle{{QStringLiteral("link"), link}};
+    if (!config->netbirdNetwork().trimmed().isEmpty() && !config->netbirdSetupKey().isEmpty()) {
+        bundle[QStringLiteral("netbird")] = QJsonObject{{QStringLiteral("setupKey"), config->netbirdSetupKey()}};
+    }
 
     if (!config->vehicleModel().isEmpty() && VehicleModelManager::instance()) {
         QVariantMap model = VehicleModelManager::instance()->modelForLink(config->vehicleModel(), config->room());
@@ -2268,6 +2275,10 @@ void fillLink(LinkConfiguration *config, const QVariantMap &bundle, const QStrin
     config->setStarlinkAddress(link.value(QStringLiteral("starlinkAddress")).toString());
     config->setPritunlProfile(link.value(QStringLiteral("pritunlProfile")).toString(),
                               link.value(QStringLiteral("pritunlProfileName")).toString());
+    // The other admins get the setup key with the vehicle; an operator only when he takes it
+    config->setNetbird(link.value(QStringLiteral("netbirdNetwork")).toString(),
+                       link.value(QStringLiteral("netbirdManagementUrl")).toString(),
+                       bundle.value(QStringLiteral("netbird")).toMap().value(QStringLiteral("setupKey")).toString());
     // A vehicle changed by an admin on a version without folders keeps the folder it has here
     if (link.contains(QStringLiteral("folder"))) {
         config->setFolder(link.value(QStringLiteral("folder")).toString());
@@ -2544,6 +2555,9 @@ LinkConfiguration *RoomManager::_createRoomLink(const QString &boardId, const QS
     config->setStarlinkAddress(link.value(QStringLiteral("starlinkAddress")).toString());
     config->setPritunlProfile(link.value(QStringLiteral("pritunlProfile")).toString(),
                               link.value(QStringLiteral("pritunlProfileName")).toString());
+    config->setNetbird(link.value(QStringLiteral("netbirdNetwork")).toString(),
+                       link.value(QStringLiteral("netbirdManagementUrl")).toString(),
+                       bundle.value(QStringLiteral("netbird")).toMap().value(QStringLiteral("setupKey")).toString());
     config->setFolder(link.value(QStringLiteral("folder")).toString());
     config->setFromRoom(boardId);
     // The room it came from: the connect menu shows the vehicles of the current room only
@@ -2834,6 +2848,12 @@ void RoomManager::connectBoard(const QString &boardId)
             return;
         }
         const int heartbeatSeconds = reply.value(QLatin1String("heartbeat_s")).toInt(20);
+        // A vehicle on a NetBird network: its setup key comes with the lease, to register this computer once
+        const QString netbirdKey = reply.value(QLatin1String("netbird")).toObject().value(QLatin1String("setupKey")).toString();
+        if (!netbirdKey.isEmpty()) {
+            LinkConfiguration *const linkConfig = _hubLink(boardId);
+            linkConfig->setNetbird(linkConfig->netbirdNetwork(), linkConfig->netbirdManagementUrl(), netbirdKey);
+        }
         // A vehicle reached through Pritunl came with one of the room's operator profiles: it goes into Pritunl
         // Client first, and the vehicle's link connects it
         const QJsonObject pritunl = reply.value(QLatin1String("pritunl")).toObject();

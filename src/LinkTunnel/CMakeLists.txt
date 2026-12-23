@@ -4,6 +4,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         IcmpPing.h
         LinkQualityMonitor.cc
         LinkQualityMonitor.h
+        NetBirdTunnel.cc
+        NetBirdTunnel.h
         PritunlTunnel.cc
         PritunlTunnel.h
         StarlinkPosition.cc

@@ -12,6 +12,7 @@
 #include "AutoConnectSettings.h"
 #include "TCPLink.h"
 #include "UDPLink.h"
+#include "NetBirdTunnel.h"
 #include "PritunlTunnel.h"
 #include "UdpRcManager.h"
 #include "VideoTemplates.h"
@@ -216,6 +217,9 @@ bool LinkManager::createConnectedLink(SharedLinkConfigurationPtr &config)
     // A Pritunl profile connects in the background (it syncs with its server first): a UDP link waits for the
     // vehicle meanwhile, a TCP one tries again
     PritunlTunnel::start(config->pritunlProfile(), config->pritunlProfileName(), config->name(), _reconnecting);
+    // So does a NetBird network (registered with its setup key the first time on this computer)
+    NetBirdTunnel::start(config->netbirdNetwork(), config->netbirdManagementUrl(), config->netbirdSetupKey(),
+                         config->name(), _reconnecting);
 
     // Try to connect before adding to active links list
     if (!link->_connect()) {
@@ -591,6 +595,24 @@ void LinkManager::_stopTunnelIfUnused(const LinkConfiguration *config)
         }
         if (!profileInUse) {
             PritunlTunnel::stop(config->pritunlProfile(), config->pritunlProfileName());
+        }
+    }
+    // A NetBird network goes down with the last connected link through it (only if NX connected it)
+    if (!config->netbirdNetwork().trimmed().isEmpty()) {
+        bool networkInUse = false;
+        {
+            QMutexLocker locker(&_linksMutex);
+            for (const SharedLinkInterfacePtr &other : std::as_const(_rgLinks)) {
+                const SharedLinkConfigurationPtr otherConfig = other->linkConfiguration();
+                if (otherConfig && (otherConfig.get() != config) &&
+                    (otherConfig->netbirdNetwork().trimmed() == config->netbirdNetwork().trimmed())) {
+                    networkInUse = true;
+                    break;
+                }
+            }
+        }
+        if (!networkInUse) {
+            NetBirdTunnel::stop(config->netbirdNetwork());
         }
     }
     if (config->wireGuardProfile().isEmpty()) {
