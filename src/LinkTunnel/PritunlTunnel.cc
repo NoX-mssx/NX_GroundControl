@@ -384,6 +384,49 @@ void PritunlTunnel::_setAddedIds(const QStringList& ids)
     }
 }
 
+QByteArray PritunlTunnel::readProfileFile(QString& path, QString& error)
+{
+    // A profile is a few kilobytes; the room server takes up to 128 KB
+    constexpr qint64 kMaxBytes = 128 * 1024;
+    const auto read = [](const QString& file) {
+        QFile source(file);
+        return ((source.size() <= kMaxBytes) && source.open(QIODevice::ReadOnly)) ? source.readAll() : QByteArray();
+    };
+    const QFileInfo info(path);
+    const auto beside = [&info](const char* suffix) {
+        return info.dir().filePath(info.completeBaseName() + QLatin1String(suffix));
+    };
+
+    QByteArray data = read(path);
+    const QString suffix = info.suffix().toLower();
+    if ((suffix == QLatin1String("ovpn")) && !data.isEmpty() && !data.contains("#{") && QFileInfo::exists(beside(".conf"))) {
+        // The half with the keys says nothing about whose they are
+        path = beside(".conf");
+        data = read(path);
+    } else if (suffix != QLatin1String("conf")) {
+        if (data.isEmpty()) {
+            error = tr("%1 could not be read as a Pritunl profile.").arg(info.fileName());
+        }
+        return data;
+    }
+
+    QJsonObject profile = QJsonDocument::fromJson(data).object();
+    if (profile.isEmpty()) {
+        error = tr("%1 could not be read as a Pritunl profile.").arg(info.fileName());
+        return QByteArray();
+    }
+    const QString dataKey = QStringLiteral("ovpn_data");
+    if (profile.value(dataKey).toString().isEmpty()) {
+        profile[dataKey] = QString::fromUtf8(read(beside(".ovpn")));
+    }
+    if (!profile.value(dataKey).toString().contains(QLatin1String("<key>"))) {
+        error = tr("%1 has no keys in it. In Pritunl Client turn on \"System Profile\" in the settings of the profile, then "
+                   "add its file from C:\\ProgramData\\Pritunl\\Profiles.").arg(info.fileName());
+        return QByteArray();
+    }
+    return QJsonDocument(profile).toJson(QJsonDocument::Compact);
+}
+
 void PritunlTunnel::adoptLeased(const QString& name, const QString& filename, const QByteArray& data,
                                 const QString& mode, AdoptDone done)
 {

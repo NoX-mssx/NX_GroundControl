@@ -60,6 +60,10 @@ public:
     /// The profile was given back to the room (@p name as handed out): if NX added it, it is removed from Pritunl
     /// Client a little later, unless it is handed out here again
     static void releaseLeased(const QString& name);
+    /// Reads a profile file picked by the user. Pritunl Client keeps a profile of the Windows user in two files side by
+    /// side, <id>.conf with the settings and <id>.ovpn with the rest: either one gives the whole profile, as the .conf
+    /// of a system profile has it. @p path is set to the file it is known by. Empty with an @p error when unusable.
+    static QByteArray readProfileFile(QString& path, QString& error);
     /// Shows a link's trouble with Pritunl under the "!" of the drive screen; @p quiet: only in the log
     static void report(const QString& linkName, const QString& message, bool quiet);
     /// At start: profiles NX added and had not removed (the program was closed meanwhile) are removed

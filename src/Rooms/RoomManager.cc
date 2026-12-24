@@ -2835,21 +2835,27 @@ void RoomManager::deletePritunlFolder(const QString &folderId)
 void RoomManager::addPritunlProfiles(const QString &folderId, const QVariantList &files)
 {
     _setError(QString());
+    QStringList sent;
     for (const QVariant &file : files) {
         const QUrl url(file.toString());
-        const QString path = url.isLocalFile() ? url.toLocalFile() : file.toString();
-        const QString filename = QFileInfo(path).fileName();
-        QFile source(path);
-        // A profile is a few kilobytes; the hub takes up to 128 KB
-        if ((source.size() > (128 * 1024)) || !source.open(QIODevice::ReadOnly)) {
-            _setError(tr("%1 could not be read as a Pritunl profile.").arg(filename));
+        QString path = url.isLocalFile() ? url.toLocalFile() : file.toString();
+        QString error;
+        const QByteArray data = PritunlTunnel::readProfileFile(path, error);
+        if (!error.isEmpty()) {
+            _setError(error);
             continue;
         }
+        // Both files of one profile picked
+        if (sent.contains(path)) {
+            continue;
+        }
+        sent.append(path);
+        const QString filename = QFileInfo(path).fileName();
         _changePritunl(QStringLiteral("POST"), QStringLiteral("pritunl"),
                        QJsonObject{
                            {QStringLiteral("folder"), folderId},
                            {QStringLiteral("filename"), filename},
-                           {QStringLiteral("data"), QString::fromLatin1(source.readAll().toBase64())},
+                           {QStringLiteral("data"), QString::fromLatin1(data.toBase64())},
                        },
                        filename);
     }

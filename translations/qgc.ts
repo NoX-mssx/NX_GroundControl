@@ -25019,6 +25019,16 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Pritunl Client does not show the room's profile &quot;%1&quot; after adding it.</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>%1 could not be read as a Pritunl profile.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>%1 has no keys in it. In Pritunl Client turn on &quot;System Profile&quot; in the settings of the profile, then add its file from C:\ProgramData\Pritunl\Profiles.</source>
+      <translation type="unfinished" />
+    </message>
   </context>
   <context>
     <name>StarlinkLogPanel</name>

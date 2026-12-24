@@ -18511,6 +18511,16 @@ Click 'Ok' to upload the Plan anyway.</source>
       <source>Pritunl Client does not show the room's profile &quot;%1&quot; after adding it.</source>
       <translation>Pritunl Client не показує профіль кімнати «%1» після додавання.</translation>
     </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>%1 could not be read as a Pritunl profile.</source>
+      <translation>Не вдалося прочитати %1 як профіль Pritunl.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/PritunlTunnel.cc" line="1" />
+      <source>%1 has no keys in it. In Pritunl Client turn on &quot;System Profile&quot; in the settings of the profile, then add its file from C:\ProgramData\Pritunl\Profiles.</source>
+      <translation>У %1 немає ключів. У Pritunl Client увімкніть «System Profile» в налаштуваннях профілю, потім додайте його файл із C:\ProgramData\Pritunl\Profiles.</translation>
+    </message>
   </context>
   <context>
     <name>ProximityRadarValues</name>
