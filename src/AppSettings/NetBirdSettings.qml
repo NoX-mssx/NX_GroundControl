@@ -22,6 +22,10 @@ Rectangle {
     property string _message:       ""
     property bool   _showKey:       false
 
+    /// The network being tried, while it is the one shown
+    readonly property var  _checked:    NetBirdTunnel.checked.network !== undefined && NetBirdTunnel.checked.network === _originalName ? NetBirdTunnel.checked : {}
+    readonly property bool _checking:   _checked.network !== undefined
+
     readonly property var _links: (_networks.find(network => network.name === _originalName) ?? {}).links ?? []
 
     function _select(name) {
@@ -45,7 +49,26 @@ Rectangle {
         }
     }
 
-    onVisibleChanged:       if (visible) NetBirdTunnel.refreshNetworks()
+    function _changed() {
+        const stored = NetBirdTunnel.network(_originalName)
+        return nameField.text.trim() !== (stored.name ?? "") || urlField.text.trim() !== (stored.managementUrl ?? "")
+                || keyField.text.trim() !== (stored.setupKey ?? "")
+    }
+
+    // A network tried here goes down with the page
+    onVisibleChanged: {
+        if (visible) {
+            NetBirdTunnel.refreshNetworks()
+        } else {
+            NetBirdTunnel.endCheck()
+        }
+    }
+    Component.onDestruction: NetBirdTunnel.endCheck()
+    on_OriginalNameChanged: {
+        if (NetBirdTunnel.checked.network !== undefined && NetBirdTunnel.checked.network !== _originalName) {
+            NetBirdTunnel.endCheck()
+        }
+    }
     Component.onCompleted:  _select(_networks.length > 0 ? _networks[0].name : "")
 
     QGCPalette { id: qgcPal; colorGroupEnabled: true }
@@ -252,13 +275,111 @@ Rectangle {
                     wrapMode:           Text.WordWrap
                     color:              qgcPal.colorGrey
                     font.pointSize:     ScreenTools.smallFontPointSize
-                    text:               qsTr("NX Rover connects the network with the link, in its own profile of the NetBird client, and brings the profile used before back afterwards. The key registers each computer the first time; operators of the room get it with the vehicle. Use a reusable key with a limit or an end date, and remove a computer in the NetBird dashboard to shut it out. A renamed network registers the computers again.")
+                    text:               qsTr("With a reusable setup key every computer joins the network by itself the first time it connects to a vehicle: operators need no NetBird accounts, and get the key from the room with the vehicle. The computers are named NX-<name in the room> in the NetBird dashboard.")
+                                        + "\n\n" + qsTr("Without a key everyone signs in to a NetBird account of his own in the browser, and again when the sign-in expires, which can happen while driving.")
+                                        + "\n\n" + qsTr("To shut an operator out, remove him from the room first, then delete his computer in the NetBird dashboard. A renamed network registers the computers again.")
                 }
                 QGCLabel {
                     Layout.fillWidth:   true
                     wrapMode:           Text.WordWrap
                     visible:            root._links.length > 0
                     text:               qsTr("Links: %1").arg(root._links.join(", "))
+                }
+
+                // ---- Does it work, and what is in it ----
+                RowLayout {
+                    Layout.fillWidth:   true
+                    spacing:            ScreenTools.defaultFontPixelWidth
+                    visible:            NetBirdTunnel.available
+
+                    QGCButton {
+                        text:       root._checking && root._checked.error === undefined ? qsTr("Disconnect") : qsTr("Try the connection")
+                        enabled:    nameField.text.trim() !== ""
+                        onClicked: {
+                            if (root._checking && root._checked.error === undefined) {
+                                NetBirdTunnel.endCheck()
+                                return
+                            }
+                            if (root._changed()) {
+                                root._save()
+                            }
+                            if (root._message === "") {
+                                NetBirdTunnel.check(root._originalName)
+                            }
+                        }
+                    }
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        wrapMode:           Text.WordWrap
+                        color:              root._checked.error !== undefined ? qgcPal.colorOrange
+                                                : (root._checked.connected === true ? qgcPal.colorGreen : qgcPal.colorGrey)
+                        text: {
+                            const checked = root._checked
+                            if (!root._checking) return qsTr("Connects this computer to the network now and lists what is in it.")
+                            if (checked.error !== undefined) return checked.error
+                            if (checked.note !== undefined) return checked.note
+                            if (checked.busy) return qsTr("Connecting...")
+                            if (!checked.connected) return qsTr("Waiting for the NetBird server...")
+                            return qsTr("Connected. This computer: %1, %2").arg(checked.address).arg(checked.name)
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth:   true
+                    spacing:            ScreenTools.defaultFontPixelHeight * 0.3
+                    visible:            root._checked.connected === true
+
+                    QGCLabel {
+                        text:           root._checked.devices && root._checked.devices.length > 0
+                                        ? qsTr("Devices this computer can reach. The address of a vehicle goes into its link.")
+                                        : qsTr("This computer reaches no devices yet. Check the access rules (Policies) in the NetBird dashboard.")
+                        color:          qgcPal.colorGrey
+                        font.pointSize: ScreenTools.smallFontPointSize
+                    }
+
+                    Repeater {
+                        model: root._checked.devices || []
+
+                        Rectangle {
+                            Layout.fillWidth:   true
+                            implicitHeight:     deviceRow.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.4
+                            radius:             ScreenTools.defaultFontPixelHeight * 0.5
+                            color:              Qt.rgba(1, 1, 1, 0.03)
+
+                            required property var modelData
+
+                            RowLayout {
+                                id:                     deviceRow
+                                anchors.left:           parent.left
+                                anchors.right:          parent.right
+                                anchors.leftMargin:     ScreenTools.defaultFontPixelWidth
+                                anchors.rightMargin:    ScreenTools.defaultFontPixelWidth * 0.6
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing:                ScreenTools.defaultFontPixelWidth
+
+                                Rectangle {
+                                    Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 0.6
+                                    Layout.preferredHeight: Layout.preferredWidth
+                                    radius:                 width / 2
+                                    color:                  modelData.connected ? qgcPal.colorGreen : qgcPal.colorGrey
+                                }
+                                QGCLabel {
+                                    Layout.fillWidth:   true
+                                    text:               modelData.name !== "" ? modelData.name : modelData.address
+                                    elide:              Text.ElideRight
+                                }
+                                QGCLabel {
+                                    text:   modelData.address
+                                    color:  qgcPal.colorGrey
+                                }
+                                QGCButton {
+                                    text:       qsTr("Copy")
+                                    onClicked:  QGroundControl.copyToClipboard(modelData.address)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

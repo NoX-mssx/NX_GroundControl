@@ -28180,6 +28180,36 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <source>There is a network of this name already.</source>
       <translation>Сеть с таким названием уже есть.</translation>
     </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>NetBird network &quot;%1&quot; cannot connect while links use &quot;%2&quot;: the NetBird client is on one network at a time.</source>
+      <translation>Сеть NetBird «%1» не может подключиться, пока линки используют «%2»: клиент NetBird работает только в одной сети сразу.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>Sign in to NetBird in the browser window that opened, to join the network &quot;%1&quot;.</source>
+      <translation>Войдите в NetBird в открывшемся окне браузера, чтобы подключиться к сети «%1».</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>the NetBird service is not running. Start the NetBird app, or install it again.</source>
+      <translation>служба NetBird не запущена. Запустите приложение NetBird или установите его заново.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>the NetBird client is too old. Install the current version from netbird.io.</source>
+      <translation>клиент NetBird слишком старый. Установите текущую версию с netbird.io.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>the setup key was not accepted. It may be wrong, used up, expired or revoked.</source>
+      <translation>ключ установки не принят. Он может быть неверным, израсходованным, просроченным или отозванным.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>this computer is not in the network yet: a setup key or a sign-in is needed.</source>
+      <translation>этого компьютера ещё нет в сети: нужен ключ установки или вход в аккаунт.</translation>
+    </message>
   </context>
 <context>
   <name>PritunlSettings</name>
@@ -28450,6 +28480,66 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
       <source>Save</source>
       <translation>Сохранить</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>With a reusable setup key every computer joins the network by itself the first time it connects to a vehicle: operators need no NetBird accounts, and get the key from the room with the vehicle. The computers are named NX-&lt;name in the room&gt; in the NetBird dashboard.</source>
+      <translation>С многоразовым ключом установки каждый компьютер сам входит в сеть при первом подключении к борту: операторам не нужны аккаунты NetBird, ключ они получают из комнаты вместе с бортом. В панели NetBird компьютеры называются NX-&lt;имя в комнате&gt;.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Without a key everyone signs in to a NetBird account of his own in the browser, and again when the sign-in expires, which can happen while driving.</source>
+      <translation>Без ключа каждый входит в свой аккаунт NetBird в браузере, и снова, когда вход истечёт, а это может случиться во время езды.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>To shut an operator out, remove him from the room first, then delete his computer in the NetBird dashboard. A renamed network registers the computers again.</source>
+      <translation>Чтобы закрыть доступ оператору, сначала удалите его из комнаты, потом удалите его компьютер в панели NetBird. После переименования сети компьютеры регистрируются заново.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Disconnect</source>
+      <translation>Отключить</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Try the connection</source>
+      <translation>Проверить подключение</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Connects this computer to the network now and lists what is in it.</source>
+      <translation>Подключит этот компьютер к сети сейчас и покажет, что в ней есть.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Connecting...</source>
+      <translation>Подключение...</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Waiting for the NetBird server...</source>
+      <translation>Ожидание сервера NetBird...</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Connected. This computer: %1, %2</source>
+      <translation>Подключено. Этот компьютер: %1, %2</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Devices this computer can reach. The address of a vehicle goes into its link.</source>
+      <translation>Устройства, доступные этому компьютеру. Адрес борта указывается в его линке.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>This computer reaches no devices yet. Check the access rules (Policies) in the NetBird dashboard.</source>
+      <translation>Этому компьютеру пока недоступно ни одно устройство. Проверьте правила доступа (Policies) в панели NetBird.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Copy</source>
+      <translation>Копировать</translation>
     </message>
   </context>
 <context>
