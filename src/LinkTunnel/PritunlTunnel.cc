@@ -487,9 +487,12 @@ void PritunlTunnel::_adopt(const QString& name, const QString& filename, const Q
                 if ((shownName != name) && _modes.contains(name)) {
                     _modes.insert(shownName, _modes.value(name));
                 }
-                _keepLeased(name, id, true);
+                // Pritunl Client updates a profile of the same user it has already, under any name: one of the user's
+                // own is not NX's to remove
                 QStringList ids = _addedIds();
-                if (!ids.contains(id)) {
+                const bool ours = !before.contains(id) || ids.contains(id);
+                _keepLeased(name, id, ours);
+                if (ours && !ids.contains(id)) {
                     ids.append(id);
                     _setAddedIds(ids);
                 }
