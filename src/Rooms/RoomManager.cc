@@ -722,7 +722,7 @@ QString RoomManager::_errorText(int status, const QJsonObject &reply) const
         {QStringLiteral("no_row"), QT_TR_NOOP("The row was deleted by someone else.")},
         {QStringLiteral("bad_row"), QT_TR_NOOP("The server did not accept this row.")},
         {QStringLiteral("table_full"), QT_TR_NOOP("The table is full. Delete some rows first.")},
-        {QStringLiteral("bad_profile"), QT_TR_NOOP("This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives.")},
+        {QStringLiteral("bad_profile"), QT_TR_NOOP("This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives, or the .conf Pritunl Client keeps.")},
         {QStringLiteral("no_profile"), QT_TR_NOOP("The Pritunl profile was already deleted.")},
     };
     if (const auto it = messages.constFind(code); it != messages.cend()) {

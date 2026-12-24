@@ -25963,8 +25963,8 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/Rooms/RoomManager.cc" line="1" />
-      <source>This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives.</source>
-      <translation>Це не профіль Pritunl: додайте файл .tar або .ovpn, який видає сервер Pritunl.</translation>
+      <source>This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives, or the .conf Pritunl Client keeps.</source>
+      <translation>Це не профіль Pritunl: додайте файл .tar або .ovpn, який видає сервер Pritunl, або .conf із Pritunl Client.</translation>
     </message>
     <message>
       <location filename="../src/Rooms/RoomManager.cc" line="1" />
@@ -26814,8 +26814,8 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
-      <source>Pritunl profiles (*.tar *.ovpn)</source>
-      <translation>Профілі Pritunl (*.tar *.ovpn)</translation>
+      <source>Pritunl profiles (*.tar *.ovpn *.conf)</source>
+      <translation>Профілі Pritunl (*.tar *.ovpn *.conf)</translation>
     </message>
     <message>
       <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
@@ -26824,8 +26824,8 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
-      <source>Profiles of the operators from the Pritunl server (the .tar or .ovpn file of each). An operator who takes a vehicle that goes through Pritunl gets a free profile: NX Rover adds it to his Pritunl Client, connects it, and removes it when he gives the vehicle back. One profile serves one operator at a time; with all of them in use, the next operator cannot take such a vehicle.</source>
-      <translation>Профілі операторів із сервера Pritunl (файл .tar або .ovpn кожного). Оператор, який бере борт через Pritunl, отримує вільний профіль: NX Rover додає його до Pritunl Client оператора, підключає та видаляє, коли оператор звільняє борт. Один профіль одночасно в одного оператора; якщо всі зайняті, наступний оператор не зможе взяти такий борт.</translation>
+      <source>Profiles of the operators from the Pritunl server (the .tar or .ovpn file of each, or the .conf Pritunl Client keeps). An operator who takes a vehicle that goes through Pritunl gets a free profile: NX Rover adds it to his Pritunl Client, connects it, and removes it when he gives the vehicle back. One profile serves one operator at a time; with all of them in use, the next operator cannot take such a vehicle.</source>
+      <translation>Профілі операторів із сервера Pritunl (файл .tar або .ovpn кожного або .conf із Pritunl Client). Оператор, який бере борт через Pritunl, отримує вільний профіль: NX Rover додає його до Pritunl Client оператора, підключає та видаляє, коли оператор звільняє борт. Один профіль одночасно в одного оператора; якщо всі зайняті, наступний оператор не зможе взяти такий борт.</translation>
     </message>
     <message>
       <location filename="../src/AppSettings/AccessSettings.qml" line="1" />

@@ -934,7 +934,7 @@ Rectangle {
                     id:             pritunlDialog
                     title:          qsTr("Add Pritunl Profiles")
                     fileMode:       FileDialog.OpenFiles
-                    nameFilters:    [ qsTr("Pritunl profiles (*.tar *.ovpn)"), qsTr("All files (*)") ]
+                    nameFilters:    [ qsTr("Pritunl profiles (*.tar *.ovpn *.conf)"), qsTr("All files (*)") ]
                     onAccepted:     RoomManager.addPritunlProfiles(selectedFiles)
                 }
 
@@ -973,7 +973,7 @@ Rectangle {
                         QGCLabel {
                             width:      parent.width
                             wrapMode:   Text.WordWrap
-                            text:       qsTr("Profiles of the operators from the Pritunl server (the .tar or .ovpn file of each). An operator who takes a vehicle that goes through Pritunl gets a free profile: NX Rover adds it to his Pritunl Client, connects it, and removes it when he gives the vehicle back. One profile serves one operator at a time; with all of them in use, the next operator cannot take such a vehicle.")
+                            text:       qsTr("Profiles of the operators from the Pritunl server (the .tar or .ovpn file of each, or the .conf Pritunl Client keeps). An operator who takes a vehicle that goes through Pritunl gets a free profile: NX Rover adds it to his Pritunl Client, connects it, and removes it when he gives the vehicle back. One profile serves one operator at a time; with all of them in use, the next operator cannot take such a vehicle.")
                         }
 
                         RowLayout {

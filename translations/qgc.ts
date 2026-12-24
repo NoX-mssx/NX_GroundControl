@@ -25778,7 +25778,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/Rooms/RoomManager.cc" line="1" />
-      <source>This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives.</source>
+      <source>This is not a Pritunl profile: add the .tar or .ovpn file the Pritunl server gives, or the .conf Pritunl Client keeps.</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -26629,7 +26629,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
-      <source>Pritunl profiles (*.tar *.ovpn)</source>
+      <source>Pritunl profiles (*.tar *.ovpn *.conf)</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -26639,7 +26639,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/AccessSettings.qml" line="1" />
-      <source>Profiles of the operators from the Pritunl server (the .tar or .ovpn file of each). An operator who takes a vehicle that goes through Pritunl gets a free profile: NX Rover adds it to his Pritunl Client, connects it, and removes it when he gives the vehicle back. One profile serves one operator at a time; with all of them in use, the next operator cannot take such a vehicle.</source>
+      <source>Profiles of the operators from the Pritunl server (the .tar or .ovpn file of each, or the .conf Pritunl Client keeps). An operator who takes a vehicle that goes through Pritunl gets a free profile: NX Rover adds it to his Pritunl Client, connects it, and removes it when he gives the vehicle back. One profile serves one operator at a time; with all of them in use, the next operator cannot take such a vehicle.</source>
       <translation type="unfinished" />
     </message>
     <message>
