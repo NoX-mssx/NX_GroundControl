@@ -46,6 +46,30 @@ Item {
     readonly property var  _cameraStates:       VehicleModelManager.cameraStates
     readonly property var  _auxiliaryCameras:   VehicleModelManager.auxiliaryCameras
     readonly property bool _anyCameraHasMicrophone: (VehicleModelManager.activeModel.cameras || []).some(function(camera) { return camera.microphone === true })
+
+    // Push to talk, with the button on the screen or the one of the joystick. The camera's own sound is silenced
+    // while either is held, so it does not come back through the microphone.
+    property bool _talkMouse:       false
+    property bool _talkJoystick:    false
+    property bool _mutedForTalk:    false
+    readonly property bool _talkHeld: _talkMouse || _talkJoystick
+
+    on_TalkHeldChanged: {
+        if (_talkHeld) {
+            _mutedForTalk = !QGroundControl.videoManager.audioMuted
+            if (_mutedForTalk) {
+                QGroundControl.videoManager.audioMuted = true
+            }
+            CameraTalk.press(VehicleModelManager.microphoneCamera())
+            return
+        }
+        CameraTalk.release()
+        if (_mutedForTalk) {
+            QGroundControl.videoManager.audioMuted = false
+            _mutedForTalk = false
+        }
+    }
+
     readonly property bool _anyCameraHasAudio:  (VehicleModelManager.activeModel.cameras || []).some(function(camera) { return camera.audio === true })
     readonly property real _windowMargin:       ScreenTools.defaultFontPixelWidth
     readonly property var  _activeVehicle:      QGroundControl.multiVehicleManager.activeVehicle
@@ -320,23 +344,8 @@ Item {
                 iconSource: CameraTalk.active ? "/res/nx/Mic.svg" : "/res/nx/MicOff.svg"
                 checked:    CameraTalk.active
                 visible:    _root._anyCameraHasMicrophone
-                // Push to talk: the camera's own sound is silenced while the button is held, so it does not
-                // come back through the microphone
-                property bool _mutedForTalk: false
-                onPressedDown: {
-                    _mutedForTalk = !QGroundControl.videoManager.audioMuted
-                    if (_mutedForTalk) {
-                        QGroundControl.videoManager.audioMuted = true
-                    }
-                    CameraTalk.press(VehicleModelManager.microphoneCamera())
-                }
-                onLetGo: {
-                    CameraTalk.release()
-                    if (_mutedForTalk) {
-                        QGroundControl.videoManager.audioMuted = false
-                        _mutedForTalk = false
-                    }
-                }
+                onPressedDown:  _root._talkMouse = true
+                onLetGo:        _root._talkMouse = false
             }
 
             RailButton {
@@ -1087,6 +1096,13 @@ Item {
         Connections {
             target: VehicleModelManager
             function onActiveModelChanged() { CameraTalk.stop() }
+            function onTalkButton(down) {
+                if (down && !_root._anyCameraHasMicrophone) {
+                    mainWindow.addVehicleNotice(qsTr("Microphone: no camera of this vehicle model has a microphone"), 1, false)
+                    return
+                }
+                _root._talkJoystick = down
+            }
         }
 
         Connections {

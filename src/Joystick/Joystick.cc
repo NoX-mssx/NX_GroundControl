@@ -96,6 +96,9 @@ Joystick::Joystick(const QString &name, int axisCount, int buttonCount, int hatC
         << "hatCount:" << hatCount
         << this;
 
+    // NX: unplugged with the talk button held
+    (void) connect(this, &QThread::finished, this, &Joystick::_endTalk);
+
     if (QCoreApplication *const app = QCoreApplication::instance()) {
         QThread *const guiThread = app->thread();
         if (_joystickSettings.thread() != guiThread) {
@@ -1208,6 +1211,11 @@ void Joystick::_handleAxis()
         // Set up button bitmap
         quint64 buttonPressedBits = 0;  ///< Buttons pressed for manualControl signal
         for (int buttonIndex = 0; buttonIndex < _totalButtonCount; buttonIndex++) {
+            // NX: talking is no command for the vehicle, whose firmware may switch its mode on this very button
+            const auto &assignedAction = _assignedButtonActions[buttonIndex];
+            if (assignedAction && (assignedAction->actionName == _buttonActionTalk)) {
+                continue;
+            }
             const quint64 buttonBit = static_cast<quint64>(1LL << buttonIndex);
             if (_buttonEventStates[buttonIndex] == ButtonEventDownTransition || _buttonEventStates[buttonIndex] == ButtonEventRepeat) {
                 buttonPressedBits |= buttonBit;
@@ -1282,6 +1290,8 @@ void Joystick::_startPollingForConfiguration()
         return;
     }
 
+    // NX: buttons only show in the settings from now on, their releases too
+    _endTalk();
     _pollingFlags |= PollingForConfiguration;
     _startPollingThread();
 }
@@ -1320,6 +1330,7 @@ void Joystick::_stopPollingForConfiguration()
 void Joystick::_stopAllPollingForVehicle()
 {
     qCDebug(JoystickLog) << "Stopping all joystick polling for vehicle. Current flags:" << _pollingFlagsToString(_pollingFlags);
+    _endTalk();
 
     if (_pollingVehicle) {
         _pollingVehicle->sendJoystickAuxRcOverrideThreadSafe({}, {}, false);
@@ -1659,8 +1670,22 @@ QStringList Joystick::buttonActions() const
     return list;
 }
 
+void Joystick::_endTalk()
+{
+    if (_talking) {
+        _talking = false;
+        emit talk(false);
+    }
+}
+
 void Joystick::_executeButtonAction(const QString &action, const ButtonEvent_t buttonEvent)
 {
+    // NX: the microphone goes off whatever became of the vehicle meanwhile
+    if ((action == _buttonActionTalk) && (buttonEvent == ButtonEventUpTransition)) {
+        _endTalk();
+        return;
+    }
+
     Vehicle *const vehicle = _pollingVehicle;
     if (!vehicle) {
         qCWarning(JoystickLog) << "Internal Error: No vehicle for joystick!";
@@ -1890,6 +1915,15 @@ void Joystick::_buildAvailableButtonsActionList(Vehicle *vehicle)
     }
     _availableButtonActions->append(new AvailableButtonAction(_buttonActionVideoQuality,
         [this]() { emit toggleVideoQuality(); }));
+    // The release is handled in _executeButtonAction
+    _availableButtonActions->append(new AvailableButtonAction(_buttonActionTalk,
+        [this]() {
+            // Pressed just before the joystick settings opened: its release would not be seen any more
+            if (!_talking && !_pollingFlags.testFlag(PollingForConfiguration)) {
+                _talking = true;
+                emit talk(true);
+            }
+        }));
 
     const auto customActions = QGCCorePlugin::instance()->joystickActions();
     for (const auto &action : customActions) {

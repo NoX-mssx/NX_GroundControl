@@ -381,6 +381,9 @@ signals:
     void modelButtonStep(int index, int step);
     /// NX: a joystick button assigned to the HD / SD switch was pressed
     void toggleVideoQuality();
+    /// NX: the joystick button assigned to talking through the camera went down or up. Up comes for every down, also
+    /// when the joystick goes away or stops being read while the button is held.
+    void talk(bool down);
     void unknownAction(const QString &action);
     void vehicleJoystickData(float roll, float pitch, float yaw, float throttle, uint16_t buttonsLow, uint16_t buttonsHigh, float gimbalPitch, float gimbalYaw);
     void rawChannelValuesChanged(QVector<int> channelValues); ///< Signalled during PollingForConfiguration
@@ -462,6 +465,8 @@ private:
     uint16_t _adjustRangeToRcOverridePwm(int value, const AxisCalibration_t &calibration, bool withDeadbands);
 
     void _executeButtonAction(const QString &action, const ButtonEvent_t buttonEvent);
+    /// NX: the talk button is up, or can no longer be told to be down
+    void _endTalk();
     int  _findAvailableButtonActionIndex(const QString &action);
     void _addAvailableButtonActionIfMissing(const QString &action);
     bool _validAxis(int axis) const;
@@ -498,6 +503,7 @@ private:
     QStringList _availableActionTitles;
     std::atomic<bool> _exitPollingThread = false;    ///< true: signal thread to exit
     std::atomic<bool> _resyncModelSteps = false;     ///< NX: see resyncModelSteps()
+    bool _talking = false;                           ///< NX: talk(true) was signalled last. GUI thread.
 
     // HOTAS/Multi-device linking
     QString _linkedGroupId;
@@ -544,6 +550,8 @@ private:
     static constexpr const char *_buttonActionModelButton =        QT_TR_NOOP("Model button %1");
     /// NX: switch every camera between its HD and SD stream
     static constexpr const char *_buttonActionVideoQuality =       QT_TR_NOOP("Video HD / SD");
+    /// NX: the operator's microphone to the speaker of the camera, while held. Not sent to the vehicle.
+    static constexpr const char *_buttonActionTalk =               QT_TR_NOOP("Talk through camera (hold)");
     /// NX: one value of a several-value model button, so that each position of a radio switch picks its value;
     /// %1 is the button's number and %2 the value's, both starting at 1
     static constexpr const char *_buttonActionModelStep =          QT_TR_NOOP("Model button %1 value %2");

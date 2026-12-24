@@ -769,6 +769,8 @@ void VehicleModelManager::_activeJoystickChanged(Joystick *joystick)
     if (_joystick) {
         (void) disconnect(_joystick, nullptr, this, nullptr);
     }
+    // Unplugged or changed with the talk button held
+    emit talkButton(false);
     _joystick = joystick;
     if (!_joystick) {
         return;
@@ -776,6 +778,7 @@ void VehicleModelManager::_activeJoystickChanged(Joystick *joystick)
     (void) connect(_joystick, &Joystick::modelButton, this, &VehicleModelManager::_joystickModelButton);
     (void) connect(_joystick, &Joystick::modelButtonStep, this, &VehicleModelManager::selectStep);
     (void) connect(_joystick, &Joystick::toggleVideoQuality, this, [this]() { setSecondaryStream(!_secondaryStream); });
+    (void) connect(_joystick, &Joystick::talk, this, &VehicleModelManager::talkButton);
 }
 
 void VehicleModelManager::_joystickModelButton(int buttonIndex, bool down)

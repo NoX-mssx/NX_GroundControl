@@ -180,6 +180,8 @@ signals:
     void secondaryStreamChanged();
     void switchingStreamChanged();
     void buttonStatesChanged();
+    /// The joystick button assigned to talking through the camera went down or up
+    void talkButton(bool down);
 
 private slots:
     void _activeVehicleChanged(Vehicle *vehicle);

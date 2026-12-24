@@ -7922,6 +7922,11 @@ VTOL</translation>
       <source>Video %1: the camera did not accept the login (wrong user name or password, or the account is locked); trying again less often</source>
       <translation>Видео %1: камера не приняла логин (неверный логин или пароль, или учётная запись заблокирована); повторные попытки реже</translation>
     </message>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Microphone: no camera of this vehicle model has a microphone</source>
+      <translation>Микрофон: ни у одной камеры этой модели борта не включён микрофон</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewGripperButton</name>
@@ -10258,6 +10263,11 @@ VTOL</translation>
       <location filename="../src/Joystick/Joystick.h" line="504" />
       <source>Previous Camera</source>
       <translation>Предыдущая камера</translation>
+    </message>
+    <message>
+      <location filename="../src/Joystick/Joystick.h" line="1" />
+      <source>Talk through camera (hold)</source>
+      <translation>Говорить через камеру (пока нажата)</translation>
     </message>
   </context>
   <context>
