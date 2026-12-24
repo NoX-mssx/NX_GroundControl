@@ -73,6 +73,7 @@ qt_add_qml_module(AppSettingsModule
         GcsPositionStatus.qml
         HelpSettings.qml
         LinkConfigurationManager.qml
+        NetBirdSettings.qml
         NxLinksSettings.qml
         LogReplaySettings.qml
         MapProviderSettings.qml
@@ -91,6 +92,7 @@ qt_add_qml_module(AppSettingsModule
         PX4LogControl.qml
         PX4LogFileManager.qml
         PX4LogUploadSettings.qml
+        PritunlSettings.qml
         QmlTest.qml
         RemoteIDGpsLocation.qml
         RoomTableSettings.qml

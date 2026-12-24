@@ -4,6 +4,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         AdminWatch.h
         AppUpdater.cc
         AppUpdater.h
+        PritunlFolderTunnel.cc
+        PritunlFolderTunnel.h
         RoomManager.cc
         RoomManager.h
         RoomRadio.cc

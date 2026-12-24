@@ -4,6 +4,8 @@
 #include <QtCore/QObject>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
+#include <QtCore/QVariantList>
+#include <QtCore/QVariantMap>
 #include <QtQmlIntegration/QtQmlIntegration>
 #include <functional>
 
@@ -16,6 +18,9 @@ class QQmlEngine;
 /// computer as a peer of its own, so all operators can be on the network at once. The profile connects when a link
 /// using the network connects and, when the last such link closes, is disconnected again and the profile in use
 /// before is selected (and connected, if it was). A network already connected is left alone.
+///
+/// The networks are kept here by name with their server and setup key; a link chooses one and carries a copy, so that
+/// a room can publish it with the vehicle.
 class NetBirdTunnel : public QObject
 {
     Q_OBJECT
@@ -23,6 +28,9 @@ class NetBirdTunnel : public QObject
     QML_SINGLETON
     /// The command line tool of the NetBird client is installed
     Q_PROPERTY(bool available READ available CONSTANT)
+    /// The networks added on this computer, then the ones only its links name: { name, managementUrl, hasKey, links
+    /// (names of the links through it) }
+    Q_PROPERTY(QVariantList networks READ networks NOTIFY networksChanged)
 
 public:
     static NetBirdTunnel* instance();
@@ -31,6 +39,17 @@ public:
     static bool available();
     /// The NetBird profile of a network on this computer
     Q_INVOKABLE static QString profileName(const QString& network);
+
+    QVariantList networks() const;
+    /// { name, managementUrl, setupKey } of a network, empty when unknown
+    Q_INVOKABLE QVariantMap network(const QString& name) const;
+    /// Adds a network (@p originalName empty) or changes one, in the links through it too. Returns why not, or empty.
+    Q_INVOKABLE QString saveNetwork(const QString& originalName, const QString& name, const QString& managementUrl,
+                                    const QString& setupKey);
+    /// The links through it lose it
+    Q_INVOKABLE void deleteNetwork(const QString& name);
+    /// The links may have changed since the networks were listed
+    Q_INVOKABLE void refreshNetworks() { emit networksChanged(); }
 
     /// A link through the network connects: its profile is connected unless it is already. @p managementUrl empty:
     /// NetBird's cloud. @p setupKey registers this computer the first time (ignored by NetBird once registered).
@@ -41,6 +60,7 @@ public:
     static void stop(const QString& network);
 
 signals:
+    void networksChanged();
     /// A network a link needs could not be connected (for the "!" of the drive screen)
     void problem(const QString& linkName, const QString& message);
 
@@ -55,6 +75,12 @@ private:
     struct Use;
     void _restorePrevious(const Use& use);
     static QString _cliPath();
+
+    /// The networks added on this computer: { name, managementUrl, setupKey }
+    static QVariantList _stored();
+    static void _store(const QVariantList& networks);
+    /// Puts @p network ({ name, managementUrl, setupKey }, empty for none) into the links through @p name
+    static void _updateLinks(const QString& name, const QVariantMap& network);
 
     struct Use
     {

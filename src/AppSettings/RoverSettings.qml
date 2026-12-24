@@ -25,6 +25,20 @@ Rectangle {
     property string _info:      ""
     /// Tabs opened so far stay loaded, so switching tabs keeps unsaved edits
     property var    _visitedTabs: [ true, false, false, false, false ]
+    /// The kinds of VPN the links can go through, each a page of the VPN tab
+    readonly property var   _vpnPages: [
+        { name: "WireGuard",    source: "qrc:/qml/QGroundControl/AppSettings/WireGuardSettings.qml" },
+        { name: "NetBird",      source: "qrc:/qml/QGroundControl/AppSettings/NetBirdSettings.qml" },
+        { name: "Pritunl",      source: "qrc:/qml/QGroundControl/AppSettings/PritunlSettings.qml" }
+    ]
+    property int    _vpnPage:       0
+    property var    _visitedVpn:    [ true, false, false ]
+
+    on_VpnPageChanged: {
+        const visited = _visitedVpn.slice()
+        visited[_vpnPage] = true
+        _visitedVpn = visited
+    }
 
     function _roomIndex() {
         const rooms = RoomManager.rooms
@@ -473,7 +487,41 @@ Rectangle {
 
                 QGCTabButton { text: qsTr("Links") }
                 QGCTabButton { text: qsTr("Vehicle Models") }
-                QGCTabButton { text: qsTr("WireGuard") }
+                // Pressing it lists the kinds of VPN; the one chosen is the tab's page
+                QGCTabButton {
+                    id:         vpnTab
+                    text:       qsTr("VPN")
+                    onClicked:  vpnMenu.open()
+
+                    QGCColoredImage {
+                        x:                  (parent.width + parent.contentItem.implicitWidth) / 2 + ScreenTools.defaultFontPixelWidth * 0.6
+                        y:                  (parent.height - height) / 2
+                        width:              ScreenTools.defaultFontPixelHeight * 0.8
+                        height:             width
+                        sourceSize.height:  height
+                        source:             "/res/nx/ChevronDown.svg"
+                        color:              vpnTab.checked ? qgcPal.buttonHighlightText : qgcPal.buttonText
+                    }
+
+                    QGCMenu {
+                        id:     vpnMenu
+                        y:      vpnTab.height
+                        width:  Math.max(vpnTab.width, ScreenTools.defaultFontPixelWidth * 20)
+
+                        QGCMenuItem {
+                            text:           root._vpnPages[0].name
+                            onTriggered:    root._vpnPage = 0
+                        }
+                        QGCMenuItem {
+                            text:           root._vpnPages[1].name
+                            onTriggered:    root._vpnPage = 1
+                        }
+                        QGCMenuItem {
+                            text:           root._vpnPages[2].name
+                            onTriggered:    root._vpnPage = 2
+                        }
+                    }
+                }
                 QGCTabButton { text: qsTr("Video templates") }
                 // The table belongs to a room, so it shows only when a room is chosen above
                 QGCTabButton { text: qsTr("Table"); visible: RoomManager.currentRole === "admin" }
@@ -499,10 +547,16 @@ Rectangle {
                     }
                 }
                 Item {
-                    Loader {
-                        anchors.fill:   parent
-                        active:         root._visitedTabs[2]
-                        source:         "qrc:/qml/QGroundControl/AppSettings/WireGuardSettings.qml"
+                    // Pages opened so far stay loaded, as the tabs do
+                    Repeater {
+                        model: root._vpnPages
+
+                        Loader {
+                            anchors.fill:   parent
+                            active:         root._visitedTabs[2] && root._visitedVpn[index]
+                            visible:        root._vpnPage === index
+                            source:         modelData.source
+                        }
                     }
                 }
                 Item {

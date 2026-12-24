@@ -131,27 +131,13 @@ Rectangle {
     property var originalConfig:    null
     // Working copy being edited (null when nothing is open)
     property var editingConfig:     null
-    /// The edited link names a Pritunl profile
-    readonly property bool _pritunlSet: !!editingConfig && (editingConfig.pritunlProfile !== "" || editingConfig.pritunlProfileName !== "")
+    /// The edited link names a Pritunl folder or profile
+    readonly property bool _pritunlSet: !!editingConfig && (editingConfig.pritunlFolder !== "" || editingConfig.pritunlFolderName !== ""
+                                                            || editingConfig.pritunlProfile !== "" || editingConfig.pritunlProfileName !== "")
+    /// The Pritunl folders of the room the edited link belongs to
+    readonly property var _pritunlFolders: _editRoom !== "" && _editRoom === RoomManager.currentRoom ? (RoomManager.pritunlPool.folders || []) : []
     /// The edited link goes through a NetBird network
     readonly property bool _netbirdSet: !!editingConfig && editingConfig.netbirdNetwork !== ""
-
-    /// A NetBird network named in the edited link: its server and setup key from another link of that network,
-    /// while the edited link has none of its own
-    function _fillNetbirdFrom(network) {
-        if (network === "" || editingConfig.netbirdManagementUrl !== "" || editingConfig.netbirdSetupKey !== "") {
-            return
-        }
-        const links = _linkManager.linkConfigurations
-        for (let i = 0; i < links.count; i++) {
-            const config = links.get(i)
-            if (config && config !== originalConfig && config.netbirdNetwork === network && config.netbirdSetupKey !== "") {
-                editingConfig.netbirdManagementUrl = config.netbirdManagementUrl
-                editingConfig.netbirdSetupKey = config.netbirdSetupKey
-                return
-            }
-        }
-    }
 
     function _closeEditor() {
         if (editingConfig) {
@@ -251,7 +237,11 @@ Rectangle {
         } else if (config.wireGuardProfile !== "") {
             parts.push(config.wireGuardProfile)
         }
-        if (pritunl !== "") parts.push(qsTr("Pritunl: %1").arg(pritunl))
+        if (config.pritunlFolderName !== "") {
+            parts.push(qsTr("Pritunl folder: %1").arg(config.pritunlFolderName))
+        } else if (pritunl !== "") {
+            parts.push(qsTr("Pritunl: %1").arg(pritunl))
+        }
         if (config.netbirdNetwork !== "") parts.push(qsTr("NetBird: %1").arg(config.netbirdNetwork))
         if (config.boardId !== "") parts.push(qsTr("ID %1").arg(config.boardId))
         const board = _board(config)
@@ -868,37 +858,71 @@ Rectangle {
                         onActivated: (index) => root.editingConfig.adminWireGuardProfile = index > 0 ? WireGuardTunnel.profileNames[index - 1] : ""
                     }
 
-                    // A vehicle whose developer made its network with Pritunl: its profile in the Pritunl Client of
-                    // this computer connects with the link (WireGuard mode keys are made per connection by Pritunl)
+                    // A vehicle whose developer made its network with Pritunl: a folder of the room's profiles, of
+                    // which a free one is taken for each connection (VPN -> Pritunl), or a profile of this computer
                     LabelledComboBox {
                         id:         pritunlCombo
-                        label:      qsTr("Pritunl Profile")
-                        visible:    !root.editingConfig.viaHub && (PritunlTunnel.available || root._pritunlSet)
+                        label:      qsTr("Pritunl")
+                        visible:    !root.editingConfig.viaHub && (PritunlTunnel.available || root._pritunlSet || root._pritunlFolders.length > 0)
                         model:      [ qsTr("None") ].concat(_choices.map(choice => choice.label))
                         currentIndex: _choices.findIndex(choice => choice.chosen) + 1
 
-                        /// The profiles of this computer, and the link's own when it is not among them
+                        /// The folders of the room, then the profiles of this computer; the link's own choice even when
+                        /// it is among neither
                         readonly property var _choices: {
                             const config = root.editingConfig
-                            let choices = PritunlTunnel.profiles.map(profile => ({ id: profile.id, name: profile.name, label: profile.name, chosen: false }))
-                            let chosen = choices.findIndex(choice => config.pritunlProfile !== "" && choice.id === config.pritunlProfile)
-                            if (chosen < 0) {
-                                chosen = choices.findIndex(choice => config.pritunlProfileName !== "" && choice.name === config.pritunlProfileName)
+                            const byFolder = config.pritunlFolder !== "" || config.pritunlFolderName !== ""
+                            const choices = root._pritunlFolders.map(folder => ({
+                                folder: folder.folderId, folderName: folder.name, id: "", name: "", chosen: false,
+                                label:  qsTr("Folder: %1 (free: %2 of %3)").arg(folder.name).arg(folder.free).arg(folder.profiles.length)
+                            }))
+                            let chosen = -1
+                            if (byFolder) {
+                                chosen = choices.findIndex(choice => choice.folder === config.pritunlFolder)
+                                if (chosen < 0) {
+                                    chosen = choices.findIndex(choice => choice.folderName.toLowerCase() === config.pritunlFolderName.toLowerCase())
+                                }
+                                if (chosen < 0) {
+                                    chosen = choices.length
+                                    choices.push({ folder: config.pritunlFolder, folderName: config.pritunlFolderName, id: "", name: "", chosen: false,
+                                                   label: (RoomManager.pritunlPool.loaded === true ? qsTr("Folder: %1 (not in this room)") : qsTr("Folder: %1"))
+                                                              .arg(config.pritunlFolderName) })
+                                }
+                            }
+                            const folders = choices.length
+                            for (const profile of PritunlTunnel.profiles) {
+                                choices.push({ folder: "", folderName: "", id: profile.id, name: profile.name, chosen: false,
+                                               label: folders > 0 ? qsTr("Own profile: %1").arg(profile.name) : profile.name })
+                            }
+                            if (!byFolder) {
+                                chosen = choices.findIndex(choice => config.pritunlProfile !== "" && choice.id === config.pritunlProfile)
+                                if (chosen < 0) {
+                                    chosen = choices.findIndex(choice => config.pritunlProfileName !== "" && choice.name === config.pritunlProfileName)
+                                }
+                                if (chosen < 0 && root._pritunlSet) {
+                                    const name = config.pritunlProfileName !== "" ? config.pritunlProfileName : config.pritunlProfile
+                                    chosen = choices.length
+                                    choices.push({ folder: "", folderName: "", id: config.pritunlProfile, name: config.pritunlProfileName, chosen: false,
+                                                   label: qsTr("%1 (not on this computer)").arg(name) })
+                                }
                             }
                             if (chosen >= 0) {
                                 choices[chosen].chosen = true
-                            } else if (root._pritunlSet) {
-                                const name = config.pritunlProfileName !== "" ? config.pritunlProfileName : config.pritunlProfile
-                                choices.push({ id: config.pritunlProfile, name: config.pritunlProfileName, label: qsTr("%1 (not on this computer)").arg(name), chosen: true })
                             }
                             return choices
                         }
 
-                        Component.onCompleted: PritunlTunnel.refresh()
+                        Component.onCompleted: {
+                            PritunlTunnel.refresh()
+                            RoomManager.refreshPritunlPool()
+                        }
                         onActivated: (index) => {
-                            const choice = index > 0 ? _choices[index - 1] : null
-                            root.editingConfig.pritunlProfile = choice ? choice.id : ""
-                            root.editingConfig.pritunlProfileName = choice ? choice.name : ""
+                            const choice = index > 0 ? _choices[index - 1] : { folder: "", folderName: "", id: "", name: "" }
+                            const config = root.editingConfig
+                            config.pritunlFolder = choice.folder
+                            config.pritunlFolderName = choice.folderName
+                            config.pritunlProfile = choice.id
+                            config.pritunlProfileName = choice.name
                         }
                     }
 
@@ -908,77 +932,55 @@ Rectangle {
                         visible:            pritunlCombo.visible
                         color:              qgcPal.colorGrey
                         font.pointSize:     ScreenTools.smallFontPointSize
-                        text: !PritunlTunnel.available
-                              ? qsTr("Pritunl Client is not installed on this computer: this link cannot connect its tunnel here.")
-                              : (PritunlTunnel.listError !== ""
-                                 ? PritunlTunnel.listError
-                                 : qsTr("Connected with the link through Pritunl Client, in the mode last used there; stopped when the link closes, unless it was connected already. Operators get one of the room's Pritunl profiles with the vehicle (Access → Pritunl); without them, every computer that drives this vehicle needs a profile of this name in Pritunl Client."))
+                        text: {
+                            if (root.editingConfig.pritunlFolder !== "" || root.editingConfig.pritunlFolderName !== "") {
+                                return qsTr("A free profile of the folder is taken from the room when the link connects, for you and for the operators alike, and given back when it closes.")
+                                        + (PritunlTunnel.available ? "" : " " + qsTr("Pritunl Client is not installed on this computer: this link cannot connect its tunnel here."))
+                            }
+                            if (!PritunlTunnel.available) {
+                                return qsTr("Pritunl Client is not installed on this computer: this link cannot connect its tunnel here.")
+                            }
+                            if (PritunlTunnel.listError !== "") {
+                                return PritunlTunnel.listError
+                            }
+                            return qsTr("Choose a folder of the room's profiles (VPN -> Pritunl): a free one is taken for each connection. Your own profile of Pritunl Client connects with the link too and stops when it closes, unless it was connected already.")
+                        }
                     }
 
-                    // A vehicle whose developer made its network with NetBird: the link connects that network's
-                    // profile of the NetBird client on this computer, registered with the setup key the first time.
-                    // Another link of the same network lends its server and key.
-                    ColumnLayout {
+                    // A vehicle whose developer made its network with NetBird (VPN -> NetBird): the link carries the
+                    // network's server and setup key, so that the room gets them with the vehicle
+                    LabelledComboBox {
+                        id:             netbirdCombo
+                        label:          qsTr("NetBird")
+                        visible:        !root.editingConfig.viaHub && (NetBirdTunnel.available || root._netbirdSet || _names.length > 0)
+                        model:          [ qsTr("None") ].concat(_names)
+                        currentIndex:   root._netbirdSet ? _names.findIndex(name => name.toLowerCase() === root.editingConfig.netbirdNetwork.trim().toLowerCase()) + 1 : 0
+
+                        /// The networks of this computer, and the link's own when it is not among them
+                        readonly property var _names: {
+                            const names = NetBirdTunnel.networks.map(network => network.name)
+                            const own = root.editingConfig.netbirdNetwork.trim()
+                            return own === "" || names.some(name => name.toLowerCase() === own.toLowerCase()) ? names : names.concat([ own ])
+                        }
+
+                        Component.onCompleted: NetBirdTunnel.refreshNetworks()
+                        onActivated: (index) => {
+                            const network = index > 0 ? NetBirdTunnel.network(_names[index - 1]) : {}
+                            root.editingConfig.netbirdNetwork = network.name ?? (index > 0 ? _names[index - 1] : "")
+                            root.editingConfig.netbirdManagementUrl = network.managementUrl ?? ""
+                            root.editingConfig.netbirdSetupKey = network.setupKey ?? ""
+                        }
+                    }
+
+                    QGCLabel {
                         Layout.fillWidth:   true
-                        spacing:            ScreenTools.defaultFontPixelHeight * 0.3
-                        visible:            !root.editingConfig.viaHub && (NetBirdTunnel.available || root._netbirdSet)
-
-                        RowLayout {
-                            Layout.fillWidth:   true
-                            spacing:            ScreenTools.defaultFontPixelWidth
-
-                            QGCLabel { text: qsTr("NetBird Network") }
-                            QGCTextField {
-                                Layout.fillWidth:   true
-                                text:               root.editingConfig.netbirdNetwork
-                                placeholderText:    qsTr("None, or the network's name, e.g. Volia")
-                                onTextEdited: {
-                                    root.editingConfig.netbirdNetwork = text.trim()
-                                    root._fillNetbirdFrom(text.trim())
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth:   true
-                            spacing:            ScreenTools.defaultFontPixelWidth
-                            visible:            root._netbirdSet
-
-                            QGCLabel { text: qsTr("Management Server") }
-                            QGCTextField {
-                                Layout.fillWidth:   true
-                                text:               root.editingConfig.netbirdManagementUrl
-                                placeholderText:    qsTr("NetBird cloud, or https://your-server:443")
-                                onTextEdited:       root.editingConfig.netbirdManagementUrl = text.trim()
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth:   true
-                            spacing:            ScreenTools.defaultFontPixelWidth
-                            visible:            root._netbirdSet
-
-                            QGCLabel { text: qsTr("Setup Key") }
-                            QGCTextField {
-                                Layout.fillWidth:   true
-                                text:               root.editingConfig.netbirdSetupKey
-                                echoMode:           TextInput.Password
-                                placeholderText:    qsTr("Reusable key from the NetBird dashboard")
-                                onTextEdited:       root.editingConfig.netbirdSetupKey = text.trim()
-                            }
-                        }
-
-                        QGCLabel {
-                            Layout.fillWidth:   true
-                            wrapMode:           Text.WordWrap
-                            visible:            root._netbirdSet
-                            color:              qgcPal.colorGrey
-                            font.pointSize:     ScreenTools.smallFontPointSize
-                            text: !NetBirdTunnel.available
-                                  ? qsTr("The NetBird client is not installed on this computer: this link cannot connect its network here.")
-                                  : qsTr("Connected with the link through the NetBird client, in its profile \"%1\"; disconnected when the link closes, unless it was connected already, and the profile used before comes back. Each computer is registered in the network with the setup key the first time; operators of the room get the key with the vehicle. Use a reusable key with a limit or an end date, and remove a computer in the NetBird dashboard to shut it out.")
-                                        .arg(NetBirdTunnel.profileName(root.editingConfig.netbirdNetwork))
-                        }
+                        wrapMode:           Text.WordWrap
+                        visible:            netbirdCombo.visible
+                        color:              qgcPal.colorGrey
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                        text: root._netbirdSet && !NetBirdTunnel.available
+                              ? qsTr("The NetBird client is not installed on this computer: this link cannot connect its network here.")
+                              : qsTr("The network connects with the link and disconnects when it closes. Networks are added in VPN -> NetBird.")
                     }
 
                     // A vehicle connected through the room server is taken there first: never on its own at start

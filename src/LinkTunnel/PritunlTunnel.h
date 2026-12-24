@@ -5,8 +5,6 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 #include <QtCore/QVariantList>
-
-class QTimer;
 #include <QtQmlIntegration/QtQmlIntegration>
 #include <functional>
 
@@ -19,8 +17,9 @@ class QQmlEngine;
 /// also handles the profiles of the Pritunl window). The profile connects when a link using it connects, in the
 /// profile's own mode, and stops when the last such link closes, unless it was connected before.
 ///
-/// A room can also hand its operators profiles of their own with the vehicles (adoptLeased): NX adds the one it got
-/// to Pritunl Client, connects it with the vehicle, and removes it after the vehicle is given back.
+/// A room can also hand out profiles of its own (adoptLeased), to its operators with the vehicles and to its admins
+/// for their links (see PritunlFolderTunnel): NX adds the one it got to Pritunl Client, connects it, and removes it
+/// after it is given back.
 class PritunlTunnel : public QObject
 {
     Q_OBJECT
@@ -53,14 +52,16 @@ public:
     static void stop(const QString& id, const QString& name);
 
     using AdoptDone = std::function<void(const QString& error, const QString& id, const QString& name)>;
-    /// A room's operator profile handed out with a vehicle: added to Pritunl Client unless a profile of that name is
-    /// there already (one of the user's own, then never removed by NX). @p mode "wg" connects it with WireGuard.
-    /// @p done gets its id and name in Pritunl Client, or why it could not be added.
+    /// A profile the room handed out: added to Pritunl Client unless a profile of that name is there already (one of
+    /// the user's own, then never removed by NX). @p mode "wg" connects it with WireGuard. @p done gets its id and
+    /// name in Pritunl Client, or why it could not be added. Each one that worked needs its releaseLeased().
     static void adoptLeased(const QString& name, const QString& filename, const QByteArray& data, const QString& mode,
                             AdoptDone done);
-    /// The vehicle was given back: the profile NX added is removed from Pritunl Client a little later, unless the
-    /// next vehicle brings it again
-    static void releaseLeased();
+    /// The profile was given back to the room (@p name as handed out): if NX added it, it is removed from Pritunl
+    /// Client a little later, unless it is handed out here again
+    static void releaseLeased(const QString& name);
+    /// Shows a link's trouble with Pritunl under the "!" of the drive screen; @p quiet: only in the log
+    static void report(const QString& linkName, const QString& message, bool quiet);
     /// At start: profiles NX added and had not removed (the program was closed meanwhile) are removed
     static void removeLeftovers();
 
@@ -91,19 +92,20 @@ private:
     QVariantMap _find(const QString& id, const QString& name) const;
     void _start(const QString& key, const QString& id, const QString& name, const QString& linkName, bool quiet);
     void _stopNow(const QString& key);
-    static void _report(const QString& linkName, const QString& message, bool quiet);
 
-    /// The room's profile NX has in Pritunl Client
+    /// A profile of the room in Pritunl Client
     struct Leased
     {
-        QString name;
         QString id;
         bool ours = false;  ///< NX added it, so NX removes it
+        int holds = 0;      ///< Adopted and not released yet
+        int release = 0;    ///< The release that removes it, unless adopted again meanwhile
     };
 
     void _adopt(const QString& name, const QString& filename, const QByteArray& data, const QString& mode,
                 AdoptDone done);
-    void _removeLeased();
+    void _keepLeased(const QString& name, const QString& id, bool ours);
+    void _removeLeased(const QString& name);
     void _removeAdded(const QString& id);
     static QStringList _addedIds();
     static void _setAddedIds(const QStringList& ids);
@@ -114,6 +116,6 @@ private:
     QHash<QString, Use> _uses;
     /// Connect mode of a profile, by name: the room's profiles of a server with WireGuard
     QHash<QString, QString> _modes;
-    Leased _leased;
-    QTimer* _removeTimer = nullptr;
+    QHash<QString, Leased> _leased;  ///< By the name the room gave
+    int _releases = 0;
 };

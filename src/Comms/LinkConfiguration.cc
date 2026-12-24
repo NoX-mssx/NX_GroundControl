@@ -34,6 +34,8 @@ LinkConfiguration::LinkConfiguration(const LinkConfiguration *copy, QObject *par
     , _adminWireGuardProfile(copy->_adminWireGuardProfile)
     , _pritunlProfile(copy->_pritunlProfile)
     , _pritunlProfileName(copy->_pritunlProfileName)
+    , _pritunlFolder(copy->_pritunlFolder)
+    , _pritunlFolderName(copy->_pritunlFolderName)
     , _netbirdNetwork(copy->_netbirdNetwork)
     , _netbirdManagementUrl(copy->_netbirdManagementUrl)
     , _netbirdSetupKey(copy->_netbirdSetupKey)
@@ -77,6 +79,8 @@ void LinkConfiguration::copyFrom(const LinkConfiguration *source)
     _adminWireGuardProfile = source->_adminWireGuardProfile;
     _pritunlProfile = source->_pritunlProfile;
     _pritunlProfileName = source->_pritunlProfileName;
+    _pritunlFolder = source->_pritunlFolder;
+    _pritunlFolderName = source->_pritunlFolderName;
     _netbirdNetwork = source->_netbirdNetwork;
     _netbirdManagementUrl = source->_netbirdManagementUrl;
     _netbirdSetupKey = source->_netbirdSetupKey;
@@ -102,6 +106,8 @@ void LinkConfiguration::loadTunnelSettings(const QSettings &settings, const QStr
     _adminWireGuardProfile = settings.value(root + QStringLiteral("/admin_wireguard_profile")).toString();
     _pritunlProfile = settings.value(root + QStringLiteral("/pritunl_profile")).toString();
     _pritunlProfileName = settings.value(root + QStringLiteral("/pritunl_profile_name")).toString();
+    _pritunlFolder = settings.value(root + QStringLiteral("/pritunl_folder")).toString();
+    _pritunlFolderName = settings.value(root + QStringLiteral("/pritunl_folder_name")).toString();
     _netbirdNetwork = settings.value(root + QStringLiteral("/netbird_network")).toString();
     _netbirdManagementUrl = settings.value(root + QStringLiteral("/netbird_management_url")).toString();
     _netbirdSetupKey = SecretProtector::unprotect(settings.value(root + QStringLiteral("/netbird_setup_key")).toString());
@@ -141,6 +147,8 @@ void LinkConfiguration::saveTunnelSettings(QSettings &settings, const QString &r
     settings.setValue(root + QStringLiteral("/admin_wireguard_profile"), _adminWireGuardProfile);
     settings.setValue(root + QStringLiteral("/pritunl_profile"), _pritunlProfile);
     settings.setValue(root + QStringLiteral("/pritunl_profile_name"), _pritunlProfileName);
+    settings.setValue(root + QStringLiteral("/pritunl_folder"), _pritunlFolder);
+    settings.setValue(root + QStringLiteral("/pritunl_folder_name"), _pritunlFolderName);
     settings.setValue(root + QStringLiteral("/netbird_network"), _netbirdNetwork);
     settings.setValue(root + QStringLiteral("/netbird_management_url"), _netbirdManagementUrl);
     settings.setValue(root + QStringLiteral("/netbird_setup_key"), SecretProtector::protect(_netbirdSetupKey));

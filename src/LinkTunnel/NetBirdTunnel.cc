@@ -8,12 +8,16 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QProcess>
+#include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
 #include <QtCore/QUuid>
 #include <QtQml/QJSEngine>
 
+#include "LinkConfiguration.h"
+#include "LinkManager.h"
 #include "QGCLoggingCategory.h"
+#include "SecretProtector.h"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -33,6 +37,19 @@ constexpr int kToolTimeoutMs = 60000;
 qint64 nowMs()
 {
     return QDateTime::currentMSecsSinceEpoch();
+}
+
+constexpr const char* kNetworksArray = "NetBirdNetworks";
+
+bool sameNetwork(const QString& one, const QString& other)
+{
+    return one.trimmed().compare(other.trimmed(), Qt::CaseInsensitive) == 0;
+}
+
+/// A link whose network is this computer's to manage: not a vehicle given to an operator
+bool ownLink(const SharedLinkConfigurationPtr& config)
+{
+    return config && !config->isDynamic() && !config->fromRoom() && !config->netbirdNetwork().trimmed().isEmpty();
 }
 
 /// The tool's own message: the last line it wrote, without a leading "Error: "
@@ -131,6 +148,162 @@ QString NetBirdTunnel::profileName(const QString& network)
                     : QLatin1Char('-');
     }
     return name;
+}
+
+QVariantList NetBirdTunnel::_stored()
+{
+    QVariantList networks;
+    QSettings settings;
+    const int count = settings.beginReadArray(QLatin1String(kNetworksArray));
+    for (int i = 0; i < count; i++) {
+        settings.setArrayIndex(i);
+        networks.append(QVariantMap{
+            {QStringLiteral("name"), settings.value(QStringLiteral("name")).toString()},
+            {QStringLiteral("managementUrl"), settings.value(QStringLiteral("managementUrl")).toString()},
+            {QStringLiteral("setupKey"), SecretProtector::unprotect(settings.value(QStringLiteral("setupKey")).toString())},
+        });
+    }
+    settings.endArray();
+    return networks;
+}
+
+void NetBirdTunnel::_store(const QVariantList& networks)
+{
+    QSettings settings;
+    settings.remove(QLatin1String(kNetworksArray));
+    settings.beginWriteArray(QLatin1String(kNetworksArray), static_cast<int>(networks.size()));
+    for (int i = 0; i < networks.size(); i++) {
+        const QVariantMap network = networks.at(i).toMap();
+        settings.setArrayIndex(i);
+        settings.setValue(QStringLiteral("name"), network.value(QStringLiteral("name")));
+        settings.setValue(QStringLiteral("managementUrl"), network.value(QStringLiteral("managementUrl")));
+        settings.setValue(QStringLiteral("setupKey"),
+                          SecretProtector::protect(network.value(QStringLiteral("setupKey")).toString()));
+    }
+    settings.endArray();
+}
+
+QVariantList NetBirdTunnel::networks() const
+{
+    QVariantList networks;
+    const auto append = [&networks](const QString& name, const QString& managementUrl, const QString& setupKey) {
+        networks.append(QVariantMap{
+            {QStringLiteral("name"), name},
+            {QStringLiteral("managementUrl"), managementUrl},
+            {QStringLiteral("hasKey"), !setupKey.isEmpty()},
+            {QStringLiteral("links"), QStringList()},
+        });
+    };
+    for (const QVariant& value : _stored()) {
+        const QVariantMap network = value.toMap();
+        append(network.value(QStringLiteral("name")).toString(), network.value(QStringLiteral("managementUrl")).toString(),
+               network.value(QStringLiteral("setupKey")).toString());
+    }
+    if (!LinkManager::instance()) {
+        return networks;
+    }
+    for (const SharedLinkConfigurationPtr& config : LinkManager::instance()->linkConfigurationList()) {
+        if (!ownLink(config)) {
+            continue;
+        }
+        qsizetype index = 0;
+        while ((index < networks.size()) &&
+               !sameNetwork(networks.at(index).toMap().value(QStringLiteral("name")).toString(), config->netbirdNetwork())) {
+            index++;
+        }
+        if (index == networks.size()) {
+            // Typed into the link before there was a list, or come with a vehicle of a room
+            append(config->netbirdNetwork().trimmed(), config->netbirdManagementUrl(), config->netbirdSetupKey());
+        }
+        QVariantMap network = networks.at(index).toMap();
+        network[QStringLiteral("links")] = network.value(QStringLiteral("links")).toStringList() << config->name();
+        networks[index] = network;
+    }
+    return networks;
+}
+
+QVariantMap NetBirdTunnel::network(const QString& name) const
+{
+    for (const QVariant& value : _stored()) {
+        if (sameNetwork(value.toMap().value(QStringLiteral("name")).toString(), name)) {
+            return value.toMap();
+        }
+    }
+    if (LinkManager::instance()) {
+        for (const SharedLinkConfigurationPtr& config : LinkManager::instance()->linkConfigurationList()) {
+            if (ownLink(config) && sameNetwork(config->netbirdNetwork(), name)) {
+                return QVariantMap{
+                    {QStringLiteral("name"), config->netbirdNetwork().trimmed()},
+                    {QStringLiteral("managementUrl"), config->netbirdManagementUrl()},
+                    {QStringLiteral("setupKey"), config->netbirdSetupKey()},
+                };
+            }
+        }
+    }
+    return QVariantMap();
+}
+
+QString NetBirdTunnel::saveNetwork(const QString& originalName, const QString& name, const QString& managementUrl,
+                                   const QString& setupKey)
+{
+    if (name.trimmed().isEmpty()) {
+        return tr("Enter the name of the network.");
+    }
+    if (!sameNetwork(originalName, name) && !network(name).isEmpty()) {
+        return tr("There is a network of this name already.");
+    }
+    const QVariantMap saved{
+        {QStringLiteral("name"), name.trimmed()},
+        {QStringLiteral("managementUrl"), managementUrl.trimmed()},
+        {QStringLiteral("setupKey"), setupKey.trimmed()},
+    };
+    QVariantList networks = _stored();
+    qsizetype index = 0;
+    while ((index < networks.size()) &&
+           !sameNetwork(networks.at(index).toMap().value(QStringLiteral("name")).toString(), originalName)) {
+        index++;
+    }
+    if (index < networks.size()) {
+        networks[index] = saved;
+    } else {
+        networks.append(saved);
+    }
+    _store(networks);
+    if (!originalName.trimmed().isEmpty()) {
+        _updateLinks(originalName, saved);
+    }
+    emit networksChanged();
+    return QString();
+}
+
+void NetBirdTunnel::deleteNetwork(const QString& name)
+{
+    QVariantList networks = _stored();
+    networks.removeIf([&name](const QVariant& value) {
+        return sameNetwork(value.toMap().value(QStringLiteral("name")).toString(), name);
+    });
+    _store(networks);
+    _updateLinks(name, QVariantMap());
+    emit networksChanged();
+}
+
+void NetBirdTunnel::_updateLinks(const QString& name, const QVariantMap& network)
+{
+    if (!LinkManager::instance()) {
+        return;
+    }
+    bool changed = false;
+    for (const SharedLinkConfigurationPtr& config : LinkManager::instance()->linkConfigurationList()) {
+        if (ownLink(config) && sameNetwork(config->netbirdNetwork(), name)) {
+            config->setNetbird(network.value(QStringLiteral("name")).toString(),
+                               network.value(QStringLiteral("managementUrl")).toString(),
+                               network.value(QStringLiteral("setupKey")).toString());
+            changed = true;
+        }
+    }
+    if (changed) {
+        LinkManager::instance()->saveLinkConfigurationList();
+    }
 }
 
 void NetBirdTunnel::_run(const QStringList& arguments, Done done)

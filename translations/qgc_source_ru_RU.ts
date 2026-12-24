@@ -15121,6 +15121,56 @@ Do you wish to proceed?</source>
       <source>Connected with the link through the NetBird client, in its profile &quot;%1&quot;; disconnected when the link closes, unless it was connected already, and the profile used before comes back. Each computer is registered in the network with the setup key the first time; operators of the room get the key with the vehicle. Use a reusable key with a limit or an end date, and remove a computer in the NetBird dashboard to shut it out.</source>
       <translation>Подключается вместе с линком через клиент NetBird, в профиле «%1»; отключается, когда линк закрывается (если не был подключён раньше), и возвращается прежний профиль. Каждый компьютер регистрируется в сети ключом установки при первом подключении; операторы комнаты получают ключ вместе с бортом. Используйте многоразовый ключ с лимитом или сроком действия, а чтобы закрыть доступ компьютеру, удалите его в панели NetBird.</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Pritunl folder: %1</source>
+      <translation>Папка Pritunl: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Pritunl</source>
+      <translation>Pritunl</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>NetBird</source>
+      <translation>NetBird</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Folder: %1 (free: %2 of %3)</source>
+      <translation>Папка: %1 (свободно: %2 из %3)</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Folder: %1 (not in this room)</source>
+      <translation>Папка: %1 (нет в этой комнате)</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Folder: %1</source>
+      <translation>Папка: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Own profile: %1</source>
+      <translation>Свой профиль: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>A free profile of the folder is taken from the room when the link connects, for you and for the operators alike, and given back when it closes.</source>
+      <translation>Когда линк подключается, из папки берётся свободный профиль, одинаково для вас и для операторов, а при отключении он возвращается.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Choose a folder of the room's profiles (VPN -&gt; Pritunl): a free one is taken for each connection. Your own profile of Pritunl Client connects with the link too and stops when it closes, unless it was connected already.</source>
+      <translation>Выберите папку с профилями комнаты (вкладка VPN, раздел Pritunl): для каждого подключения берётся свободный. Свой профиль из Pritunl Client тоже подключается вместе с линком и останавливается при отключении, если не был подключён заранее.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>The network connects with the link and disconnects when it closes. Networks are added in VPN -&gt; NetBird.</source>
+      <translation>Сеть подключается вместе с линком и отключается вместе с ним. Сети добавляются во вкладке VPN, раздел NetBird.</translation>
+    </message>
   </context>
   <context>
     <name>OfflineMapEditor</name>
@@ -25976,6 +26026,26 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>%1 could not be read as a Pritunl profile.</source>
       <translation>Не удалось прочитать %1 как профиль Pritunl.</translation>
     </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>The folder of Pritunl profiles this vehicle uses was deleted. Choose another in its link.</source>
+      <translation>Папка профилей Pritunl, которую использует этот борт, удалена. Выберите другую в его линке.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>There are no Pritunl profiles in the folder of this vehicle. The admin adds them in VPN -&gt; Pritunl.</source>
+      <translation>В папке этого борта нет профилей Pritunl. Администратор добавляет их во вкладке VPN, раздел Pritunl.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>There is a folder of this name already.</source>
+      <translation>Папка с таким названием уже есть.</translation>
+    </message>
+    <message>
+      <location filename="../src/Rooms/RoomManager.cc" line="1" />
+      <source>The room server does not know Pritunl folders yet. Install the new version of NX Hub on the VPS.</source>
+      <translation>Сервер комнаты пока не знает папок Pritunl. Установите новую версию NX Hub на VPS.</translation>
+    </message>
   </context>
   <context>
     <name>RoverSettings</name>
@@ -26203,6 +26273,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location filename="../src/AppSettings/RoverSettings.qml" line="1" />
       <source>Video templates</source>
       <translation>Видеошаблоны</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/RoverSettings.qml" line="1" />
+      <source>VPN</source>
+      <translation>VPN</translation>
     </message>
   </context>
   <context>
@@ -28084,6 +28159,295 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
       <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
       <source>Without a setup key in the link this computer must be registered in the network already.</source>
       <translation>Без ключа установки в линке этот компьютер должен быть уже зарегистрирован в сети.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>Enter the name of the network.</source>
+      <translation>Введите название сети.</translation>
+    </message>
+    <message>
+      <location filename="../src/LinkTunnel/NetBirdTunnel.cc" line="1" />
+      <source>There is a network of this name already.</source>
+      <translation>Сеть с таким названием уже есть.</translation>
+    </message>
+  </context>
+<context>
+  <name>PritunlSettings</name>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Free</source>
+      <translation>Свободен</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>In use: %1 on %2 since %3</source>
+      <translation>Занят: %1, борт %2, с %3</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>In use: %1 since %2</source>
+      <translation>Занят: %1, с %2</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Create</source>
+      <translation>Создать</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Rename</source>
+      <translation>Переименовать</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Add Pritunl Profiles</source>
+      <translation>Добавить профили Pritunl</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Pritunl profiles (*.tar *.ovpn *.conf)</source>
+      <translation>Профили Pritunl (*.tar *.ovpn *.conf)</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>All files (*)</source>
+      <translation>Все файлы (*)</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Folder name, e.g. Volia</source>
+      <translation>Название папки, например Volia</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Cancel</source>
+      <translation>Отмена</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Folders of Pritunl profiles are kept in a room, so that two people never get the same profile. Choose above a room you are the admin of.</source>
+      <translation>Папки с профилями Pritunl хранятся в комнате, чтобы двое не получили один и тот же профиль. Выберите вверху комнату, где вы администратор.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>The room server does not know Pritunl folders yet. Install the new version of NX Hub on the VPS.</source>
+      <translation>Сервер комнаты пока не знает папок Pritunl. Установите новую версию NX Hub на VPS.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Reading the profiles from the room server...</source>
+      <translation>Чтение профилей с сервера комнаты...</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>+ New folder</source>
+      <translation>+ Новая папка</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>New Folder</source>
+      <translation>Новая папка</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Choose a folder in the link of a vehicle. Whoever connects, you or an operator, gets a free profile of it: NX Rover adds it to Pritunl Client, connects it, and removes it afterwards. One profile serves one computer at a time, so a folder needs as many as connect at once. Do not use these profiles in Pritunl Client by hand.</source>
+      <translation>Выберите папку в линке борта. Кто бы ни подключался, вы или оператор, он получает свободный профиль из неё: NX Rover добавляет его в Pritunl Client, подключает, а потом удаляет. Один профиль одновременно работает на одном компьютере, поэтому в папке нужно столько профилей, сколько человек подключается сразу. Не используйте эти профили в Pritunl Client вручную.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Pritunl Client is not installed on this computer: vehicles behind Pritunl cannot be reached from here.</source>
+      <translation>Pritunl Client не установлен на этом компьютере: борта за Pritunl отсюда недоступны.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>No folders yet. Create one for each developer's Pritunl server and add the operator profiles they gave you.</source>
+      <translation>Папок пока нет. Создайте по одной на каждый сервер Pritunl разработчика и добавьте профили операторов, которые вам выдали.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Free: %1 of %2</source>
+      <translation>Свободно: %1 из %2</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>No profiles</source>
+      <translation>Нет профилей</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Links: %1</source>
+      <translation>Линки: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Add profiles</source>
+      <translation>Добавить профили</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Rename Folder</source>
+      <translation>Переименовать папку</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Delete folder</source>
+      <translation>Удалить папку</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Delete Folder</source>
+      <translation>Удалить папку</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Delete the folder &quot;%1&quot; with its profiles (%2)?</source>
+      <translation>Удалить папку «%1» вместе с профилями (%2)?</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Links that use it can no longer connect through Pritunl: %1.</source>
+      <translation>Линки, где она выбрана, больше не смогут подключаться через Pritunl: %1.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Delete</source>
+      <translation>Удалить</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Delete Pritunl Profile</source>
+      <translation>Удалить профиль Pritunl</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>&quot;%1&quot; is in use by %2. Delete it from the room? The connection goes on until it is closed.</source>
+      <translation>«%1» занят: %2. Удалить из комнаты? Подключение продолжит работать, пока его не закроют.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/PritunlSettings.qml" line="1" />
+      <source>Delete &quot;%1&quot; from the room?</source>
+      <translation>Удалить «%1» из комнаты?</translation>
+    </message>
+  </context>
+<context>
+  <name>NetBirdSettings</name>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Network &quot;%1&quot; saved</source>
+      <translation>Сеть «%1» сохранена</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>+ New</source>
+      <translation>+ Новая</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>The NetBird client is not installed on this computer: vehicles behind NetBird cannot be reached from here.</source>
+      <translation>Клиент NetBird не установлен на этом компьютере: борта за NetBird отсюда недоступны.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>No networks yet. Add one and choose it in the link of a vehicle.</source>
+      <translation>Сетей пока нет. Добавьте сеть и выберите её в линке борта.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>NetBird cloud</source>
+      <translation>Облако NetBird</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>no setup key</source>
+      <translation>нет ключа установки</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Network name</source>
+      <translation>Название сети</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Any name, e.g. Volia</source>
+      <translation>Любое, например Volia</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Management Server</source>
+      <translation>Сервер управления</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>NetBird cloud, or https://your-server:443</source>
+      <translation>Облако NetBird или https://ваш-сервер:443</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Setup Key</source>
+      <translation>Ключ установки</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Reusable key from the NetBird dashboard</source>
+      <translation>Многоразовый ключ из панели NetBird</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Hide</source>
+      <translation>Скрыть</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Show</source>
+      <translation>Показать</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>NX Rover connects the network with the link, in its own profile of the NetBird client, and brings the profile used before back afterwards. The key registers each computer the first time; operators of the room get it with the vehicle. Use a reusable key with a limit or an end date, and remove a computer in the NetBird dashboard to shut it out. A renamed network registers the computers again.</source>
+      <translation>NX Rover подключает сеть вместе с линком, в отдельном профиле клиента NetBird, а потом возвращает прежний профиль. Ключ регистрирует каждый компьютер при первом подключении; операторы комнаты получают его вместе с бортом. Используйте многоразовый ключ с лимитом или сроком действия, а чтобы закрыть доступ компьютеру, удалите его в панели NetBird. После переименования сети компьютеры регистрируются заново.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Links: %1</source>
+      <translation>Линки: %1</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Delete network</source>
+      <translation>Удалить сеть</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Delete Network</source>
+      <translation>Удалить сеть</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Delete the NetBird network &quot;%1&quot;?</source>
+      <translation>Удалить сеть NetBird «%1»?</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>These links will connect without it: %1.</source>
+      <translation>Эти линки будут подключаться без неё: %1.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Cancel</source>
+      <translation>Отмена</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/NetBirdSettings.qml" line="1" />
+      <source>Save</source>
+      <translation>Сохранить</translation>
+    </message>
+  </context>
+<context>
+  <name>PritunlFolderTunnel</name>
+    <message>
+      <location filename="../src/Rooms/PritunlFolderTunnel.cc" line="1" />
+      <source>The profiles of the Pritunl folder &quot;%1&quot; are kept in a room: choose the link's room.</source>
+      <translation>Профили папки Pritunl «%1» хранятся в комнате: выберите комнату линка.</translation>
     </message>
   </context>
 </TS>

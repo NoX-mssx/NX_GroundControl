@@ -209,7 +209,7 @@ Rectangle {
 
             QGCLabel {
                 Layout.fillWidth:   true
-                text:               qsTr("Tunnels")
+                text:               "WireGuard"
                 font.weight:        Font.ExtraBold
                 font.pointSize:     ScreenTools.largeFontPointSize
             }

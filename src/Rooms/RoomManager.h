@@ -97,10 +97,12 @@ class RoomManager : public QObject
     ///                updatedAt (seconds since 1970), updatedBy }] }
     /// Dates are "yyyy-MM-dd" or empty; tag is "garage", "working", "broken", "retired" or empty.
     Q_PROPERTY(QVariantMap  table           READ table              NOTIFY tableChanged)
-    /// Admin: the operators' Pritunl profiles of the current room, handed out with the vehicles that go through
-    /// Pritunl (one per operator at a time):
-    ///     { supported (the hub keeps them), loaded,
-    ///       profiles: [{ profileId, name, servers, filename, wireGuard, heldBy, heldOn, since (seconds since 1970) }] }
+    /// Admin: the Pritunl profiles of the current room, in folders. A vehicle's link names a folder, and whoever
+    /// connects to the vehicle gets a free profile of it (one per computer at a time):
+    ///     { supported (the hub keeps them in folders), loaded,
+    ///       folders: [{ folderId, name, free,
+    ///                   profiles: [{ profileId, name, filename, wireGuard, heldBy, heldOn (the vehicle; empty: an
+    ///                                admin's own link), since (seconds since 1970) }] }] }
     Q_PROPERTY(QVariantMap  pritunlPool     READ pritunlPool        NOTIFY pritunlPoolChanged)
     /// Names of the video settings an admin can send (VideoSettings facts, in the order of the Video page)
     Q_PROPERTY(QStringList  videoSettingKeys READ videoSettingKeys  CONSTANT)
@@ -124,6 +126,14 @@ public:
     void requestWatch(const QString &boardId, const Done &done);
     void watchHeartbeat(const QString &boardId, const QString &leaseId, const Done &done);
     void releaseWatch(const QString &boardId, const QString &leaseId);
+
+    /// For PritunlFolderTunnel: a free profile of a room's folder for a link of this admin ("pritunl" of the reply:
+    /// id, name, filename, mode, data), held until given back or not kept for a while (status 410)
+    void takePritunl(const QString &roomKey, const QString &folderId, const QString &folderName, const Done &done);
+    void keepPritunl(const QString &roomKey, const QString &profileId, const Done &done);
+    void givePritunlBack(const QString &roomKey, const QString &profileId);
+    /// What a failed request means, for the user
+    QString errorText(int status, const QJsonObject &reply) const { return _errorText(status, reply); }
     /// Installs the vehicle's admin tunnel with this computer's key; empty on success, otherwise why not
     QString ensureAdminTunnel(const QString &boardId, QString *tunnel);
     /// The user's text for a failed hub request
@@ -215,10 +225,16 @@ public:
     /// empty on success, otherwise why it failed
     Q_INVOKABLE QString exportTablePdf(const QString &from, const QString &to, const QString &filePath) const;
 
-    // Operators' Pritunl profiles of the current room (admin)
+    // Pritunl profiles of the current room (admin)
     Q_INVOKABLE void refreshPritunlPool();
-    /// Adds profile files as the Pritunl server gives them (.tar or .ovpn; paths or file URLs)
-    Q_INVOKABLE void addPritunlProfiles(const QVariantList &files);
+    Q_INVOKABLE void addPritunlFolder(const QString &name);
+    /// The links that name the folder follow
+    Q_INVOKABLE void renamePritunlFolder(const QString &folderId, const QString &name);
+    /// With its profiles
+    Q_INVOKABLE void deletePritunlFolder(const QString &folderId);
+    /// Adds profile files to a folder: .tar or .ovpn as the Pritunl server gives them, or .conf of Pritunl Client
+    /// (paths or file URLs)
+    Q_INVOKABLE void addPritunlProfiles(const QString &folderId, const QVariantList &files);
     Q_INVOKABLE void deletePritunlProfile(const QString &profileId);
 
     // Operator
@@ -326,7 +342,12 @@ private:
     void _setPritunlPool(int status, const QJsonObject &reply);
     /// The vehicle is occupied (and its Pritunl profile in Pritunl Client when @p pritunl): its link connects
     void _connectOccupied(const QString &boardId, const QString &serverKey, const QString &leaseId, int heartbeatSeconds,
-                          bool pritunl);
+                          const QString &pritunl);
+    /// The vehicle, taken again after its lease lapsed, came with another Pritunl profile: that one is connected
+    void _switchPritunl(const QJsonObject &pritunl);
+    /// A change of the current room's Pritunl folders or profiles; the list is read again after it
+    void _changePritunl(const QString &method, const QString &path, const QJsonObject &body, const QString &what = QString(),
+                        const std::function<void()> &done = nullptr);
     /// Queues a change to the table; changes go to the hub one at a time, in the order they were made
     void _tableRequest(const QString &method, const QString &subPath, const QJsonObject &body);
     void _sendTableWrite();
@@ -384,10 +405,10 @@ private:
     QVariantMap _memberVideo;
     QVariantMap _table;
     QVariantMap _pritunlPool;
-    /// Hubs that keep the operators' Pritunl profiles of their rooms
+    /// Hubs that keep the Pritunl profiles of their rooms, in folders
     QStringList _pritunlPoolServers;
-    /// The current lease brought one of the room's Pritunl profiles
-    bool _leasePritunl = false;
+    /// The room's Pritunl profile the current lease brought (its name in the room), empty for none
+    QString _leasePritunl;
     QList<TableWrite> _tableWrites;                 ///< Not answered yet; the first one is on its way once sent
     bool _tableWriteSent = false;
     quint64 _tableChanges = 0;                      ///< Counts changes, so a table read that crossed one is dropped

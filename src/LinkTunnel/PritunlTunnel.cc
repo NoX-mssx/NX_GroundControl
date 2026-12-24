@@ -12,6 +12,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
+#include <QtCore/QUuid>
 #include <QtQml/QJSEngine>
 
 #include "QGCLoggingCategory.h"
@@ -69,16 +70,18 @@ void hideConsole(QProcess&) {}
 PritunlTunnel::PritunlTunnel(QObject* parent) : QObject(parent)
 {
     s_instance = this;
-    // A room's profile still in Pritunl Client goes with NX (a leftover is removed at the next start too)
+    // The room's profiles still in Pritunl Client go with NX (a leftover is removed at the next start too)
     (void) connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() {
-        if (!_leased.ours || _leased.id.isEmpty() || !available()) {
-            return;
+        for (const Leased& leased : std::as_const(_leased)) {
+            if (!leased.ours || leased.id.isEmpty() || !available()) {
+                continue;
+            }
+            QProcess process;
+            hideConsole(process);
+            process.setProgram(_cliPath());
+            process.setArguments({QStringLiteral("remove"), leased.id});
+            (void) process.startDetached();
         }
-        QProcess process;
-        hideConsole(process);
-        process.setProgram(_cliPath());
-        process.setArguments({QStringLiteral("remove"), _leased.id});
-        (void) process.startDetached();
     });
 }
 
@@ -228,7 +231,7 @@ void PritunlTunnel::refresh()
          });
 }
 
-void PritunlTunnel::_report(const QString& linkName, const QString& message, bool quiet)
+void PritunlTunnel::report(const QString& linkName, const QString& message, bool quiet)
 {
     qCWarning(PritunlTunnelLog) << linkName << message;
     // Under the "!", no window to close; a reconnection attempt only logs
@@ -268,7 +271,7 @@ void PritunlTunnel::_start(const QString& key, const QString& id, const QString&
              if (!ok) {
                  _uses[key].busy = false;
                  _uses[key].checkedMs = nowMs();
-                 _report(linkName, tr("Pritunl could not list its profiles: %1").arg(error), quiet);
+                 report(linkName, tr("Pritunl could not list its profiles: %1").arg(error), quiet);
                  return;
              }
              _setProfiles(output);
@@ -277,7 +280,7 @@ void PritunlTunnel::_start(const QString& key, const QString& id, const QString&
              use.checkedMs = nowMs();
              if (profile.isEmpty()) {
                  use.busy = false;
-                 _report(linkName,
+                 report(linkName,
                          tr("The Pritunl profile \"%1\" is not on this computer: add it in Pritunl Client.")
                              .arg(name.isEmpty() ? id : name),
                          quiet);
@@ -310,7 +313,7 @@ void PritunlTunnel::_start(const QString& key, const QString& id, const QString&
                       use.busy = false;
                       use.checkedMs = nowMs();
                       if (!started) {
-                          _report(linkName,
+                          report(linkName,
                                   tr("Pritunl could not connect the profile \"%1\": %2")
                                       .arg(profile.value(QStringLiteral("name")).toString(), startError),
                                   quiet);
@@ -390,17 +393,21 @@ void PritunlTunnel::adoptLeased(const QString& name, const QString& filename, co
 void PritunlTunnel::_adopt(const QString& name, const QString& filename, const QByteArray& data, const QString& mode,
                            AdoptDone done)
 {
-    if (_removeTimer) {
-        _removeTimer->stop();
-    }
     if (!available()) {
         done(tr("Pritunl Client is not installed on this computer: install it to drive this vehicle."), QString(),
              QString());
         return;
     }
-    if (!_leased.name.isEmpty() && (_leased.name != name)) {
-        // Another of the room's profiles from the last vehicle
-        _removeLeased();
+    // Another of the room's profiles from the last vehicle, not in use any more
+    const QStringList names = _leased.keys();
+    for (const QString& other : names) {
+        if ((other != name) && (_leased.value(other).holds == 0)) {
+            _removeLeased(other);
+        }
+    }
+    if (_leased.contains(name)) {
+        // Kept while it is looked up
+        _leased[name].release = 0;
     }
     if (mode.isEmpty()) {
         (void) _modes.remove(name);
@@ -419,11 +426,7 @@ void PritunlTunnel::_adopt(const QString& name, const QString& filename, const Q
         const QVariantMap existing = _find(QString(), name);
         if (!existing.isEmpty()) {
             const QString id = existing.value(QStringLiteral("id")).toString();
-            if (_leased.name == name) {
-                _leased.id = id;
-            } else {
-                _leased = Leased{name, id, false};
-            }
+            _keepLeased(name, id, _leased.value(name).ours);
             done(QString(), id, name);
             return;
         }
@@ -436,8 +439,9 @@ void PritunlTunnel::_adopt(const QString& name, const QString& filename, const Q
         const QString folder =
             QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("pritunl"));
         (void) QDir().mkpath(folder);
+        // One file each: two folders' profiles can be added at the same time
         const QString path = QDir(folder).filePath(
-            QStringLiteral("room-profile") +
+            QStringLiteral("room-profile-") + QUuid::createUuid().toString(QUuid::WithoutBraces) +
             (filename.endsWith(QLatin1String(".tar"), Qt::CaseInsensitive) ? QStringLiteral(".tar") : QStringLiteral(".ovpn")));
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || (file.write(data) != data.size())) {
@@ -483,7 +487,7 @@ void PritunlTunnel::_adopt(const QString& name, const QString& filename, const Q
                 if ((shownName != name) && _modes.contains(name)) {
                     _modes.insert(shownName, _modes.value(name));
                 }
-                _leased = Leased{shownName, id, true};
+                _keepLeased(name, id, true);
                 QStringList ids = _addedIds();
                 if (!ids.contains(id)) {
                     ids.append(id);
@@ -495,28 +499,40 @@ void PritunlTunnel::_adopt(const QString& name, const QString& filename, const Q
     });
 }
 
-void PritunlTunnel::releaseLeased()
+void PritunlTunnel::_keepLeased(const QString& name, const QString& id, bool ours)
 {
-    PritunlTunnel* const tunnel = instance();
-    if (tunnel->_leased.name.isEmpty()) {
-        return;
-    }
-    if (!tunnel->_removeTimer) {
-        tunnel->_removeTimer = new QTimer(tunnel);
-        tunnel->_removeTimer->setSingleShot(true);
-        tunnel->_removeTimer->setInterval(kLeasedRemoveDelayMs);
-        (void) connect(tunnel->_removeTimer, &QTimer::timeout, tunnel, &PritunlTunnel::_removeLeased);
-    }
-    tunnel->_removeTimer->start();
+    Leased& leased = _leased[name];
+    leased.id = id;
+    leased.ours = ours;
+    leased.holds++;
+    leased.release = 0;
 }
 
-void PritunlTunnel::_removeLeased()
+void PritunlTunnel::releaseLeased(const QString& name)
 {
-    if (_removeTimer) {
-        _removeTimer->stop();
+    PritunlTunnel* const tunnel = instance();
+    const auto found = tunnel->_leased.find(name);
+    if (found == tunnel->_leased.end()) {
+        return;
     }
-    const Leased leased = std::exchange(_leased, Leased());
-    (void) _modes.remove(leased.name);
+    found->holds = qMax(0, found->holds - 1);
+    if (found->holds > 0) {
+        return;
+    }
+    const int release = ++tunnel->_releases;
+    found->release = release;
+    QTimer::singleShot(kLeasedRemoveDelayMs, tunnel, [tunnel, name, release]() {
+        // Adopted again meanwhile: a later release removes it
+        if (tunnel->_leased.value(name).release == release) {
+            tunnel->_removeLeased(name);
+        }
+    });
+}
+
+void PritunlTunnel::_removeLeased(const QString& name)
+{
+    const Leased leased = _leased.take(name);
+    (void) _modes.remove(name);
     if (leased.ours && !leased.id.isEmpty()) {
         _removeAdded(leased.id);
     }
@@ -554,8 +570,12 @@ void PritunlTunnel::removeLeftovers()
     if (ids.isEmpty() || !available()) {
         return;
     }
+    QStringList kept;
+    for (const Leased& leased : std::as_const(tunnel->_leased)) {
+        kept.append(leased.id);
+    }
     for (const QString& id : ids) {
-        if (id != tunnel->_leased.id) {
+        if (!kept.contains(id)) {
             tunnel->_removeAdded(id);
         }
     }

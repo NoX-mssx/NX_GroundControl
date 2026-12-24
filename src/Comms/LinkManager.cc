@@ -13,6 +13,7 @@
 #include "TCPLink.h"
 #include "UDPLink.h"
 #include "NetBirdTunnel.h"
+#include "PritunlFolderTunnel.h"
 #include "PritunlTunnel.h"
 #include "UdpRcManager.h"
 #include "VideoTemplates.h"
@@ -216,7 +217,12 @@ bool LinkManager::createConnectedLink(SharedLinkConfigurationPtr &config)
 
     // A Pritunl profile connects in the background (it syncs with its server first): a UDP link waits for the
     // vehicle meanwhile, a TCP one tries again
-    PritunlTunnel::start(config->pritunlProfile(), config->pritunlProfileName(), config->name(), _reconnecting);
+    if (PritunlFolderTunnel::usedBy(config.get())) {
+        // A free one of the room's folder; a vehicle taken through the room server came with its profile
+        PritunlFolderTunnel::start(config.get(), _reconnecting);
+    } else {
+        PritunlTunnel::start(config->pritunlProfile(), config->pritunlProfileName(), config->name(), _reconnecting);
+    }
     // So does a NetBird network (registered with its setup key the first time on this computer)
     NetBirdTunnel::start(config->netbirdNetwork(), config->netbirdManagementUrl(), config->netbirdSetupKey(),
                          config->name(), _reconnecting);
@@ -578,8 +584,24 @@ void LinkManager::_stopTunnelIfUnused(const LinkConfiguration *config)
     if (!config) {
         return;
     }
-    // A Pritunl profile is stopped with the last connected link using it (only if NX connected it)
-    if (!config->pritunlProfile().isEmpty() || !config->pritunlProfileName().isEmpty()) {
+    // A folder's Pritunl profile goes back to the room with the last connected link through the folder
+    if (PritunlFolderTunnel::usedBy(config)) {
+        bool folderInUse = false;
+        {
+            QMutexLocker locker(&_linksMutex);
+            for (const SharedLinkInterfacePtr &other : std::as_const(_rgLinks)) {
+                const SharedLinkConfigurationPtr otherConfig = other->linkConfiguration();
+                if (otherConfig && (otherConfig.get() != config) && PritunlFolderTunnel::shared(otherConfig.get(), config)) {
+                    folderInUse = true;
+                    break;
+                }
+            }
+        }
+        if (!folderInUse) {
+            PritunlFolderTunnel::stop(config);
+        }
+    } else if (!config->pritunlProfile().isEmpty() || !config->pritunlProfileName().isEmpty()) {
+        // A Pritunl profile is stopped with the last connected link using it (only if NX connected it)
         bool profileInUse = false;
         {
             QMutexLocker locker(&_linksMutex);

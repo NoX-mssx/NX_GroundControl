@@ -5,7 +5,7 @@
 #include <QtCore/QStringList>
 #include <QtQmlIntegration/QtQmlIntegration>
 
-/// Folders that group the links on the Rover page, its WireGuard tab and the connect menu.
+/// Folders that group the links on the Rover page, the WireGuard page of its VPN tab and the connect menu.
 ///
 /// A link names its folder itself (LinkConfiguration::folder), so the folder travels with the link, also to the
 /// other admins of a room. What is kept here is per scope (see RoomScope): the order of the folders, folders that

@@ -40,6 +40,10 @@ class LinkConfiguration : public QObject
     /// when added again under a new id; empty for none
     Q_PROPERTY(QString          pritunlProfile          MEMBER _pritunlProfile          NOTIFY tunnelSettingsChanged)
     Q_PROPERTY(QString          pritunlProfileName      MEMBER _pritunlProfileName      NOTIFY tunnelSettingsChanged)
+    /// Or a folder of the room's Pritunl profiles, of which a free one is taken for each connection (see
+    /// PritunlFolderTunnel): its id on the room server, and its name; empty for none
+    Q_PROPERTY(QString          pritunlFolder           MEMBER _pritunlFolder           NOTIFY tunnelSettingsChanged)
+    Q_PROPERTY(QString          pritunlFolderName       MEMBER _pritunlFolderName       NOTIFY tunnelSettingsChanged)
     /// NetBird network connected with this link (see NetBirdTunnel): its name (the NetBird profile "nx-<name>" on
     /// every computer), its management server (empty: NetBird's cloud) and the setup key that registers a computer
     /// in it; empty name for none. The key is stored encrypted, and reaches operators only with the vehicle's lease.
@@ -120,6 +124,17 @@ public:
         if ((_pritunlProfile != id) || (_pritunlProfileName != name)) {
             _pritunlProfile = id;
             _pritunlProfileName = name;
+            emit tunnelSettingsChanged();
+        }
+    }
+    QString pritunlFolder() const { return _pritunlFolder; }
+    QString pritunlFolderName() const { return _pritunlFolderName; }
+    bool hasPritunlFolder() const { return !_pritunlFolder.isEmpty() || !_pritunlFolderName.isEmpty(); }
+    void setPritunlFolder(const QString &id, const QString &name)
+    {
+        if ((_pritunlFolder != id) || (_pritunlFolderName != name)) {
+            _pritunlFolder = id;
+            _pritunlFolderName = name;
             emit tunnelSettingsChanged();
         }
     }
@@ -289,6 +304,8 @@ private:
     QString _adminWireGuardProfile;
     QString _pritunlProfile;
     QString _pritunlProfileName;
+    QString _pritunlFolder;
+    QString _pritunlFolderName;
     QString _netbirdNetwork;
     QString _netbirdManagementUrl;
     QString _netbirdSetupKey;
