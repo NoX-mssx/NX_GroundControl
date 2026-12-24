@@ -24380,6 +24380,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Speed: enter the km/h at 1000 motor rpm of the speed profile, or choose By GPS.</source>
       <translation>Скорость: укажите км/ч на 1000 об/мин мотора для профиля скорости или выберите «По GPS».</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Trust a self-signed certificate (WebRTC over https)</source>
+      <translation>Доверять самоподписанному сертификату (WebRTC по https)</translation>
+    </message>
   </context>
   <context>
     <name>VehicleRotationCal</name>
@@ -27515,8 +27520,8 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
     </message>
     <message>
       <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
-      <source>the server has no such stream (404)</source>
-      <translation>на сервере нет такого потока (404)</translation>
+      <source>the server has no such stream (WHEP 404)</source>
+      <translation>на сервере нет такого потока (WHEP 404)</translation>
     </message>
     <message>
       <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
@@ -27550,8 +27555,43 @@ Send this file together with the AppLog.log file from the Logs folder.</source>
     </message>
     <message>
       <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
-      <source>the vehicle is not sending this stream to the server now (404)</source>
-      <translation>борт сейчас не передаёт этот поток на сервер (404)</translation>
+      <source>the vehicle is not sending this stream to the server now (WHEP 404)</source>
+      <translation>борт сейчас не передаёт этот поток на сервер (WHEP 404)</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>it is self-signed</source>
+      <translation>он самоподписанный</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>it is for another address</source>
+      <translation>он выдан на другой адрес</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>it has expired</source>
+      <translation>его срок истёк</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>it is not valid yet (check the clock)</source>
+      <translation>его срок ещё не начался (проверьте часы)</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>the server's certificate is not trusted: %1. If the server is yours, turn on &quot;Trust a self-signed certificate&quot; for this camera</source>
+      <translation>ошибка сертификата сервера: %1. Если сервер ваш, включите у этой камеры «Доверять самоподписанному сертификату»</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>the secure connection (TLS) failed: %1</source>
+      <translation>не удалось защищённое соединение (TLS): %1</translation>
+    </message>
+    <message>
+      <location filename="../src/VideoManager/VideoReceiver/GStreamer/GstWhepSource.cc" line="1" />
+      <source>the server takes https only: change http:// to https:// in the address of the stream</source>
+      <translation>сервер принимает только https: замените http:// на https:// в адресе потока</translation>
     </message>
   </context>
   <context>

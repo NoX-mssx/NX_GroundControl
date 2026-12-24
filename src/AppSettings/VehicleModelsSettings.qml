@@ -199,7 +199,8 @@ Rectangle {
 
     /// MediaMTX gives every path over RTSP (port 8554), SRT (8890) and WebRTC (8889), so its address of one kind
     /// becomes the same stream of another. A camera's own address (another port) has no such twin: it empties.
-    function _convertStreamUrl(url, type) {
+    /// @p https: the server of a WebRTC address made here takes https only
+    function _convertStreamUrl(url, type, https) {
         const text = url.trim()
         const kind = _streamType(text)
         if (text === "" || kind === type) {
@@ -237,7 +238,7 @@ Rectangle {
         case 1:
             return "srt://" + host + ":8890?streamid=read:" + path + (login !== "" ? ":" + login : "")
         default:
-            return "http://" + (login !== "" ? login + "@" : "") + host + ":8889/" + path + "/whep"
+            return (https ? "https://" : "http://") + (login !== "" ? login + "@" : "") + host + ":8889/" + path + "/whep"
         }
     }
 
@@ -253,6 +254,11 @@ Rectangle {
     ]
 
     function _setCameraType(camera, index, type) {
+        // The stream server on the TRGN-Video boards makes its own certificate; the servers of other cameras are
+        // checked unless told not to
+        if (camera.type !== type) {
+            camera.trustSelfSigned = type === "TRGN-Video"
+        }
         camera.type = type
         if (type === "TRGN-Video") {
             // The board's API names its cameras cam1, cam2, ...: by default the next one after the TRGN-Video
@@ -877,7 +883,7 @@ Rectangle {
                                             currentIndex:           streamRow.shownType
                                             onActivated: (typeIndex) => {
                                                 streamRow.chosenType = typeIndex
-                                                const converted = root._convertStreamUrl(streamRow.url, typeIndex)
+                                                const converted = root._convertStreamUrl(streamRow.url, typeIndex, cameraGroup.boardApi)
                                                 cameraGroup.camera[streamRow.modelData.key] = converted
                                                 streamRow.url = converted
                                             }
@@ -893,6 +899,13 @@ Rectangle {
                                             }
                                         }
                                     }
+                                }
+
+                                QGCCheckBox {
+                                    Layout.fillWidth:   true
+                                    text:               qsTr("Trust a self-signed certificate (WebRTC over https)")
+                                    checked:            cameraGroup.modelData.trustSelfSigned ?? cameraGroup.boardApi
+                                    onClicked:          cameraGroup.camera.trustSelfSigned = checked
                                 }
 
                                 QGCCheckBox {

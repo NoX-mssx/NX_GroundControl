@@ -103,6 +103,7 @@ private slots:
     void _testSourceFactoryNegativeLatencyClamped();
     void _testSourceFactoryDynamicRtpLinkFailureCleansJitterBuffer();
     void _testWhepUrls();
+    void _testWebRtcTrust();
     void _testWhepAnswerCandidates();
     void _testSourceFactoryWhepUsesWebrtcbin();
     void _testColorimetryColorRangeMapping();

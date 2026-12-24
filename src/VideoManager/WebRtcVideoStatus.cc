@@ -40,14 +40,20 @@ WebRtcVideoStatus* WebRtcVideoStatus::create(QQmlEngine* qmlEngine, QJSEngine* j
     return status;
 }
 
-void WebRtcVideoStatus::reportProblem(const QString& stream, const QString& reason)
+void WebRtcVideoStatus::reportProblem(const QString& stream, const QString& reason, bool lasting)
 {
     StreamState& state = _streams[stream];
     if (state.outageSinceMs == 0) {
         state.outageSinceMs = qMax<qint64>(_clock.elapsed(), 1);
         state.noticed = false;
     }
+    if (lasting && (state.reason != reason)) {
+        // Another problem than the one told last: not held back by it
+        state.noticed = false;
+        state.lastNoticeMs = -1;
+    }
     state.reason = reason;
+    state.lasting = lasting;
     if (!_timer.isActive()) {
         _timer.start();
     }
@@ -91,11 +97,15 @@ void WebRtcVideoStatus::_check()
         outages = true;
         const qint64 outageMs = now - state.outageSinceMs;
         const bool quiet = (state.lastNoticeMs >= 0) && ((now - state.lastNoticeMs) < kQuietMs);
-        if (state.noticed || (outageMs < kNoticeAfterMs) || quiet) {
+        if (state.noticed || (!state.lasting && (outageMs < kNoticeAfterMs)) || quiet) {
             continue;
         }
         state.noticed = true;
         state.lastNoticeMs = now;
+        if (state.lasting) {
+            emit problem(it.key(), state.reason);
+            continue;
+        }
         QString text = tr("no picture for %1 s - %2").arg(outageMs / 1000).arg(state.reason);
         if (!state.dropsMs.isEmpty()) {
             text += QStringLiteral(". ") + tr("Drops in the last 5 minutes: %1").arg(state.dropsMs.count());

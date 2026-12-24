@@ -10,6 +10,7 @@
 #ifdef QGC_GST_WHEP
 #include "GstWhepSource.h"
 #endif
+#include "WebRtcTrust.h"
 
 namespace {
 
@@ -429,6 +430,29 @@ void GStreamerTest::_testWhepUrls()
 #else
     QSKIP("built without WebRTC (WHEP)");
 #endif
+}
+
+void GStreamerTest::_testWebRtcTrust()
+{
+    // No stream is trusted unless it is on the list
+    WebRtcTrust::setAddresses({});
+    QVERIFY(!WebRtcTrust::trusts(QStringLiteral("https://10.0.0.1:8889/cam1_main/whep")));
+
+    WebRtcTrust::setAddresses({QStringLiteral("https://user:pass@10.0.0.1:8889/cam1_main"),
+                               QStringLiteral("https://10.0.0.1:8889/cam1_sub/whep"),
+                               QStringLiteral("rtsp://10.0.0.1:8554/cam3"), QString()});
+    // Any form of the address of the same stream
+    QVERIFY(WebRtcTrust::trusts(QStringLiteral("https://10.0.0.1:8889/cam1_main/whep")));
+    QVERIFY(WebRtcTrust::trusts(QStringLiteral("wheps://10.0.0.1:8889/cam1_main/")));
+    QVERIFY(WebRtcTrust::trusts(QStringLiteral("https://10.0.0.1:8889/cam1_sub")));
+    // Not another stream, port or server
+    QVERIFY(!WebRtcTrust::trusts(QStringLiteral("https://10.0.0.1:8889/cam2_main/whep")));
+    QVERIFY(!WebRtcTrust::trusts(QStringLiteral("https://10.0.0.1/cam1_main/whep")));
+    QVERIFY(!WebRtcTrust::trusts(QStringLiteral("https://10.0.0.2:8889/cam1_main/whep")));
+    QVERIFY(!WebRtcTrust::trusts(QString()));
+
+    WebRtcTrust::setAddresses({});
+    QVERIFY(!WebRtcTrust::trusts(QStringLiteral("https://10.0.0.1:8889/cam1_main/whep")));
 }
 
 void GStreamerTest::_testWhepAnswerCandidates()

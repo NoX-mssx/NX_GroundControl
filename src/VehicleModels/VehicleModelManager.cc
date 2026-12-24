@@ -15,6 +15,7 @@
 #include "VehicleLinkManager.h"
 #include "VideoManager.h"
 #include "VideoSettings.h"
+#include "WebRtcTrust.h"
 
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
@@ -59,6 +60,16 @@ constexpr CameraType kCameraTypes[] = {
     // Controlled through the board's own HTTPS API (CameraControl::_runTrgn); its RTSP addresses are entered by hand
     {"TRGN-Video", "trgn_video", "", ""},
 };
+
+/// Camera field: the certificate of its WebRTC server over https is not checked. Without it the boards that are known
+/// to make their own certificate are trusted, and no other camera is.
+constexpr const char *kTrustSelfSignedKey = "trustSelfSigned";
+
+bool trustsSelfSigned(const QVariantMap &camera)
+{
+    const QVariant trust = camera.value(QLatin1String(kTrustSelfSignedKey));
+    return trust.isValid() ? trust.toBool() : (camera.value(QStringLiteral("type")).toString() == QLatin1String("TRGN-Video"));
+}
 
 /// Only "unv_ultra_265" is a known identifier of the exchange format; the others are matched loosely so
 /// files using a different spelling still land on the right camera type.
@@ -177,6 +188,10 @@ QVariantMap modelFromExchange(const QJsonObject &exchange)
         if (camera.contains(QLatin1String("trgnCameraId"))) {
             modelCamera.insert(QStringLiteral("trgnCameraId"), camera.value(QLatin1String("trgnCameraId")).toString());
         }
+        // NX only: WebRTC over https with a certificate of the server's own making
+        if (camera.contains(QLatin1String(kTrustSelfSignedKey))) {
+            modelCamera.insert(QLatin1String(kTrustSelfSignedKey), camera.value(QLatin1String(kTrustSelfSignedKey)).toBool());
+        }
         if (camera.contains(QLatin1String("imageFields"))) {
             modelCamera.insert(QStringLiteral("imageFields"),
                                camera.value(QLatin1String("imageFields")).toObject().toVariantMap());
@@ -262,6 +277,9 @@ QJsonObject modelToExchange(const QVariantMap &model)
         if (camera.contains(QStringLiteral("trgnCameraId"))) {
             exchangeCamera.insert(QStringLiteral("trgnCameraId"),
                                   camera.value(QStringLiteral("trgnCameraId")).toString());
+        }
+        if (camera.contains(QLatin1String(kTrustSelfSignedKey))) {
+            exchangeCamera.insert(QLatin1String(kTrustSelfSignedKey), camera.value(QLatin1String(kTrustSelfSignedKey)).toBool());
         }
         if (camera.contains(QStringLiteral("imageFields"))) {
             exchangeCamera.insert(QStringLiteral("imageFields"),
@@ -648,8 +666,36 @@ void VehicleModelManager::_assignStreams()
     }
 }
 
+QStringList VehicleModelManager::_trustStreams()
+{
+    QStringList trusted;
+    const QVariantList cameras = _activeCameras();
+    for (const QVariant &cameraVar : cameras) {
+        const QVariantMap camera = cameraVar.toMap();
+        if (trustsSelfSigned(camera)) {
+            trusted << camera.value(QStringLiteral("mainUrl")).toString() << camera.value(QStringLiteral("secondaryUrl")).toString();
+        }
+    }
+
+    QStringList changed;
+    QList<bool> before;
+    for (const QString &uri : std::as_const(_streamUris)) {
+        before.append(WebRtcTrust::trusts(uri));
+    }
+    WebRtcTrust::setAddresses(trusted);
+    for (qsizetype i = 0; i < _streamUris.count(); i++) {
+        if (WebRtcTrust::trusts(_streamUris.at(i)) != before.at(i)) {
+            changed.append(_streamUris.at(i));
+        }
+    }
+    return changed;
+}
+
 void VehicleModelManager::_applyCameraStreams()
 {
+    // Before the streams start, which look it up as they connect
+    const QStringList trustChanged = _trustStreams();
+
     // Without cameras in the model the user's own video settings are left alone.
     if (_activeCameras().isEmpty()) {
         for (int i = 0; i < kAuxiliaryCameraCount; i++) {
@@ -692,6 +738,12 @@ void VehicleModelManager::_applyCameraStreams()
     for (int i = 0; i < kAuxiliaryCameraCount; i++) {
         const int cameraIndex = _streamCameras.at(i + 1);
         VideoManager::instance()->setAuxiliaryVideo(i, uris.at(i + 1), cameraHasAudio(cameraIndex));
+    }
+    // The same address with its certificate trusted now, or not any more
+    for (qsizetype i = 0; i < uris.count(); i++) {
+        if ((uris.at(i) == _streamUris.at(i)) && trustChanged.contains(uris.at(i))) {
+            VideoManager::instance()->restartStream(uris.at(i));
+        }
     }
     _streamUris = uris;
 

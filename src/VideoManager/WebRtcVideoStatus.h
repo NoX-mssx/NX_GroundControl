@@ -15,6 +15,7 @@ class QQmlEngine;
 /// itself every 2 s, and the stream server closes its viewers whenever the vehicle's camera feed drops, so a stream
 /// that comes back within kNoticeAfterMs lights nothing. A longer outage gives one notice with the reason of the
 /// latest failed attempt, and a stream gives at most one notice in kQuietMs, which tells how often it dropped.
+/// A problem of the settings, which no reconnection solves (a certificate not trusted), is told at once.
 class WebRtcVideoStatus : public QObject
 {
     Q_OBJECT
@@ -27,7 +28,8 @@ public:
 
     /// An attempt failed or the picture stopped
     /// @param stream short name of the stream, the path of its WHEP address ("front-sd")
-    void reportProblem(const QString& stream, const QString& reason);
+    /// @param lasting the stream does not come back by itself
+    void reportProblem(const QString& stream, const QString& reason, bool lasting = false);
     /// Frames arrive again: the outage of @p stream is over
     void reportWorking(const QString& stream);
     /// The stream was closed on purpose (another stream picked, the vehicle gone): its outage is no longer one
@@ -43,6 +45,7 @@ private:
     {
         qint64 outageSinceMs = 0;  ///< When the current outage began, 0 while the picture comes
         QString reason;            ///< Why the latest attempt failed
+        bool lasting = false;      ///< The latest attempt failed for good, not for a moment
         bool noticed = false;      ///< The current outage was reported
         bool seen = false;         ///< Frames came since the stream was opened: a later outage is a drop
         qint64 lastNoticeMs = -1;  ///< When the stream was last reported, -1 never

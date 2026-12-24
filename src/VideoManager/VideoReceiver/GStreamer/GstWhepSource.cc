@@ -4,6 +4,7 @@
 #define GST_USE_UNSTABLE_API
 #endif
 #include <QtCore/QCoreApplication>
+#include <QtCore/QCryptographicHash>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QJsonDocument>
@@ -16,6 +17,8 @@
 #include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
+#include <QtNetwork/QSslCertificate>
+#include <QtNetwork/QSslError>
 #include <QtNetwork/QUdpSocket>
 #include <atomic>
 #include <functional>
@@ -25,6 +28,7 @@
 #include <memory>
 
 #include "QGCLoggingCategory.h"
+#include "WebRtcTrust.h"
 #include "WebRtcVideoStatus.h"
 
 QGC_LOGGING_CATEGORY(GstWhepSourceLog, "Video.GStreamer.GstWhepSource")
@@ -174,6 +178,42 @@ QString networkReason(QNetworkReply::NetworkError error)
     }
 }
 
+#if QT_CONFIG(ssl)
+/// What is wrong with the server's certificate, for the user: each kind once
+QString certificateReason(const QList<QSslError>& errors)
+{
+    QStringList reasons;
+    for (const QSslError& error : errors) {
+        QString reason;
+        switch (error.error()) {
+            case QSslError::SelfSignedCertificate:
+            case QSslError::SelfSignedCertificateInChain:
+            case QSslError::UnableToGetLocalIssuerCertificate:
+            case QSslError::UnableToVerifyFirstCertificate:
+            case QSslError::CertificateUntrusted:
+                reason = WhepText::tr("it is self-signed");
+                break;
+            case QSslError::HostNameMismatch:
+                reason = WhepText::tr("it is for another address");
+                break;
+            case QSslError::CertificateExpired:
+                reason = WhepText::tr("it has expired");
+                break;
+            case QSslError::CertificateNotYetValid:
+                reason = WhepText::tr("it is not valid yet (check the clock)");
+                break;
+            default:
+                reason = error.errorString();
+                break;
+        }
+        if (!reasons.contains(reason)) {
+            reasons.append(reason);
+        }
+    }
+    return reasons.join(QStringLiteral(", "));
+}
+#endif
+
 /// MediaMTX answers errors with {"status":"error","error":"..."}
 QString serverMessage(const QByteArray& body)
 {
@@ -250,13 +290,14 @@ class Session : public QObject
 
 public:
     Session(std::shared_ptr<Shared> shared, GWeakRef* element, const QUrl& endpoint, const QByteArray& authorization,
-            const QString& stream, bool routedIce)
+            const QString& stream, bool routedIce, bool trustCertificate)
         : _shared(std::move(shared)),
           _element(element),
           _endpoint(endpoint),
           _authorization(authorization),
           _stream(stream),
-          _routedIce(routedIce)
+          _routedIce(routedIce),
+          _trustCertificate(trustCertificate)
     {
         _nam = new QNetworkAccessManager(this);
         // The server is reached through the tunnel; a system proxy has no route there
@@ -305,7 +346,7 @@ public:
             return;
         }
 
-        QNetworkRequest request(_endpoint);
+        QNetworkRequest request = _request(_endpoint);
         request.setHeader(QNetworkRequest::ContentTypeHeader, QByteArrayLiteral("application/sdp"));
         request.setRawHeader(QByteArrayLiteral("Accept"), QByteArrayLiteral("application/sdp"));
         if (!_authorization.isEmpty()) {
@@ -314,9 +355,13 @@ public:
         request.setTransferTimeout(kPostTimeoutMs);
         _postSentMs = _age.elapsed();
         _postReply = _nam->post(request, sdp);
+        _watchCertificate(_postReply);
         (void) connect(_postReply, &QNetworkReply::finished, this, &Session::_postFinished);
-        qCInfo(GstWhepSourceLog).noquote()
-            << "WHEP" << _stream << "offer sent to" << _endpoint.toDisplayString() << "after" << _postSentMs << "ms"
+        const bool https = (_endpoint.scheme() == QLatin1String("https"));
+        qCWarning(GstWhepSourceLog).noquote()
+            << "WHEP" << _stream << "offer sent to" << _endpoint.toDisplayString()
+            << (!https ? "" : _trustCertificate ? "(certificate not checked)" : "(certificate checked)") << "after"
+            << _postSentMs << "ms"
             << (complete ? QString() : QStringLiteral("(ICE gathering unfinished)"));
         qCDebug(GstWhepSourceLog).noquote() << "WHEP offer:" << sdp;
     }
@@ -479,6 +524,43 @@ public:
 private:
     GstElement* _elementRef() const { return static_cast<GstElement*>(g_weak_ref_get(_element)); }
 
+    static QNetworkRequest _request(const QUrl& url)
+    {
+        QNetworkRequest request(url);
+        // The same HTTP/1.1 with and without TLS; https would switch to HTTP/2 otherwise
+        request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+        return request;
+    }
+
+    /// The certificate of an https server that does not pass the check: accepted for a camera set to trust it,
+    /// refused for the others. For this request only, not for the program.
+    void _watchCertificate([[maybe_unused]] QNetworkReply* reply)
+    {
+#if QT_CONFIG(ssl)
+        (void) connect(reply, &QNetworkReply::sslErrors, this, [this, reply](const QList<QSslError>& errors) {
+            const QString reason = certificateReason(errors);
+            if (_trustCertificate) {
+                reply->ignoreSslErrors();
+            } else {
+                _certificateError = reason;
+            }
+            if (!_certificateLogged) {
+                _certificateLogged = true;
+                const QSslCertificate certificate = errors.isEmpty() ? QSslCertificate() : errors.constFirst().certificate();
+                QStringList kinds;
+                for (const QSslError& error : errors) {
+                    kinds.append(error.errorString());
+                }
+                qCWarning(GstWhepSourceLog).noquote()
+                    << "WHEP" << _stream << "server certificate" << (_trustCertificate ? "accepted although:" : "refused:")
+                    << kinds.join(QStringLiteral("; ")) << "- subject"
+                    << certificate.subjectInfo(QSslCertificate::CommonName).join(QLatin1Char(' ')) << "SHA-256"
+                    << certificate.digest(QCryptographicHash::Sha256).toHex(':');
+            }
+        });
+#endif
+    }
+
     void _sendOfferFromElement(bool fallback)
     {
         if (_shared->offerSent.exchange(true)) {
@@ -520,20 +602,38 @@ private:
             return;
         }
         if (status == 0) {
-            _fail(tr("WHEP server: %1").arg(networkReason(reply->error())));
+            qCWarning(GstWhepSourceLog).noquote()
+                << "WHEP" << _stream << "no HTTP answer after" << (_age.elapsed() - _postSentMs) << "ms:" << reply->error()
+                << reply->errorString();
+            if (!_certificateError.isEmpty()) {
+                _fail(tr("the server's certificate is not trusted: %1. If the server is yours, turn on \"Trust a "
+                         "self-signed certificate\" for this camera")
+                          .arg(_certificateError),
+                      true);
+            } else if (reply->error() == QNetworkReply::SslHandshakeFailedError) {
+                _fail(tr("the secure connection (TLS) failed: %1").arg(reply->errorString()));
+            } else {
+                _fail(tr("WHEP server: %1").arg(networkReason(reply->error())));
+            }
             return;
         }
         if ((status != 201) && (status != 200)) {
             const QString message = serverMessage(body);
+            qCWarning(GstWhepSourceLog).noquote() << "WHEP" << _stream << "answer" << status << "after"
+                                                  << (_age.elapsed() - _postSentMs) << "ms:" << message;
+            if ((status == 400) && message.contains(QLatin1String("HTTP request to an HTTPS server"))) {
+                _fail(tr("the server takes https only: change http:// to https:// in the address of the stream"), true);
+                return;
+            }
             QString reason;
             switch (status) {
                 case 404:
                     // MediaMTX: a path that is set up but has no publisher now, i.e. the vehicle does not send it
                     if (message.startsWith(QLatin1String("no stream is available"))) {
-                        _fail(tr("the vehicle is not sending this stream to the server now (404)"));
+                        _fail(tr("the vehicle is not sending this stream to the server now (WHEP 404)"));
                         return;
                     }
-                    reason = tr("the server has no such stream (404)");
+                    reason = tr("the server has no such stream (WHEP 404)");
                     break;
                 case 401:
                 case 403:
@@ -672,10 +772,11 @@ private:
         if (_rttReply) {
             return;
         }
-        QNetworkRequest request(_endpoint);
+        QNetworkRequest request = _request(_endpoint);
         request.setTransferTimeout(kStatsIntervalMs);
         _rttTimer.start();
         _rttReply = _nam->sendCustomRequest(request, QByteArrayLiteral("OPTIONS"));
+        _watchCertificate(_rttReply);
         (void) connect(_rttReply, &QNetworkReply::finished, this, [this]() {
             const bool ok = (_rttReply->error() == QNetworkReply::NoError);
             _rttMs = ok ? static_cast<double>(_rttTimer.elapsed()) : -1;
@@ -779,7 +880,8 @@ private:
         return sample;
     }
 
-    void _fail(const QString& reason)
+    /// @p lasting: a problem of the settings, no use waiting for the stream to come back
+    void _fail(const QString& reason, bool lasting = false)
     {
         if (_failed || _closing) {
             return;
@@ -790,7 +892,7 @@ private:
         _noMedia.stop();
         _dtls.stop();
         qCWarning(GstWhepSourceLog).noquote() << "WHEP" << _stream << "failed:" << reason;
-        WebRtcVideoStatus::instance()->reportProblem(_stream, reason);
+        WebRtcVideoStatus::instance()->reportProblem(_stream, reason, lasting);
         if (GstElement* const webrtc = _elementRef()) {
             postElementError(webrtc, QStringLiteral("WHEP %1: %2").arg(_stream, reason));
             gst_object_unref(webrtc);
@@ -803,12 +905,13 @@ private:
             deleteLater();
             return;
         }
-        QNetworkRequest request(_resource);
+        QNetworkRequest request = _request(_resource);
         if (!_authorization.isEmpty()) {
             request.setRawHeader(QByteArrayLiteral("Authorization"), _authorization);
         }
         request.setTransferTimeout(kDeleteTimeoutMs);
         QNetworkReply* const reply = _nam->deleteResource(request);
+        _watchCertificate(reply);
         const QString path = _resource.path();
         (void) connect(reply, &QNetworkReply::finished, this, [this, reply, path]() {
             qCInfo(GstWhepSourceLog).noquote()
@@ -826,7 +929,10 @@ private:
     const QUrl _endpoint;
     const QByteArray _authorization;
     const QString _stream;
-    const bool _routedIce;  ///< ICE gathers on the address routed to the server only
+    const bool _routedIce;         ///< ICE gathers on the address routed to the server only
+    const bool _trustCertificate;  ///< The server's certificate is accepted whatever is wrong with it
+    QString _certificateError;     ///< Why it was refused, empty when it was not
+    bool _certificateLogged = false;
 
     QNetworkAccessManager* _nam = nullptr;
     QNetworkReply* _postReply = nullptr;
@@ -1304,8 +1410,10 @@ GstElement* createSource(const QString& uri, bool audio, unsigned latencyMs, boo
 
     auto* const weak = new GWeakRef;
     g_weak_ref_init(weak, webrtc);
-    postToGui([shared, weak, endpoint, authorization, stream, routedIce]() {
-        sessions().insert(shared->id, new Session(shared, weak, endpoint, authorization, stream, routedIce));
+    const bool trustCertificate = WebRtcTrust::trusts(uri);
+    postToGui([shared, weak, endpoint, authorization, stream, routedIce, trustCertificate]() {
+        sessions().insert(shared->id,
+                          new Session(shared, weak, endpoint, authorization, stream, routedIce, trustCertificate));
     });
 
     qCInfo(GstWhepSourceLog).noquote() << "WHEP source for" << endpoint.toDisplayString() << "audio" << audio

@@ -11,6 +11,7 @@ typedef struct _GstElement GstElement;
 /// webrtcbin receives the stream; the signalling is the WHEP exchange over Qt network: the offer (receive only,
 /// video and the camera audio, all ICE candidates in it, no trickle ICE) is POSTed as application/sdp, the answer
 /// comes back with 201 and the session address in Location, which gets a DELETE when the element goes away.
+/// An https server needs a valid certificate, unless the camera is set to trust the server's own (WebRtcTrust).
 /// The source factory links the RTP pads of webrtcbin: H.264 to rtph264depay → h264parse, then the same decoder,
 /// recording and window as the other sources; webrtcbin has its own jitter buffer, so none is added in front.
 namespace GStreamer::Whep {

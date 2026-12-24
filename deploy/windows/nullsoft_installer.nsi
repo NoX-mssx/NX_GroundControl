@@ -103,6 +103,7 @@ Var KillResult
 Var PowerShell
 Var ScriptResult
 Var UninstallResult
+Var FirewallResult
 
 Function CloseRunningApp
     DetailPrint "Closing ${APPNAME} if it is running..."
@@ -127,6 +128,25 @@ Function ClearPendingDeletes
     nsExec::ExecToLog '"$PowerShell" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\ClearPendingDeletes.ps1" "$INSTDIR" "$SMPROGRAMS\${APPNAME}" "$DESKTOP\${APPNAME}.lnk"'
     Pop $ScriptResult
     SetShellVarContext current
+FunctionEnd
+
+; WebRTC video comes from the vehicle over UDP, to a port that changes with every connection, so the program itself is
+; let in, not a port. Rules Windows made for it before go first: answering its question with "Cancel" leaves one that
+; blocks, and a blocking rule wins over this one. Without the Windows firewall (another one, such as ESET, in its
+; place) this does nothing, and the installation goes on.
+!macro RemoveFirewallRules
+    nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all dir=in protocol=UDP program="$INSTDIR\bin\${EXENAME}.exe"'
+    Pop $FirewallResult
+!macroend
+
+Function AllowIncomingUdp
+    DetailPrint "Allowing incoming UDP for ${APPNAME} in the Windows firewall..."
+    !insertmacro RemoveFirewallRules
+    nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="${APPNAME}" dir=in action=allow protocol=UDP program="$INSTDIR\bin\${EXENAME}.exe" enable=yes profile=any'
+    Pop $FirewallResult
+    ${If} $FirewallResult != 0
+        DetailPrint "The firewall rule was not added ($FirewallResult)"
+    ${EndIf}
 FunctionEnd
 
 Section "Install" SecMain
@@ -197,6 +217,8 @@ doInstall:
     WriteRegDWORD    HKLM "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\${EXENAME}.exe" "DumpType" 1
     WriteRegExpandStr HKLM "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\${EXENAME}.exe" "DumpFolder" "%LOCALAPPDATA%\QGCCrashDumps"
 
+    Call AllowIncomingUdp
+
 done:
     SetRegView lastused
 SectionEnd
@@ -209,6 +231,7 @@ Section "Uninstall"
 
     ; Remove files and shortcuts. Nothing is left for Windows to delete at the next restart: when this runs before
     ; an update, that restart would delete the new files of the same names.
+    !insertmacro RemoveFirewallRules
     SetShellVarContext all
     RMDir /r "$INSTDIR"
     RMDir /r "$SMPROGRAMS\$StartMenuFolder\"

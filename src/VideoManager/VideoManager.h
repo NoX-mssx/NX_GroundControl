@@ -78,6 +78,8 @@ public:
     /// connects, so a running stream only picks the change up on restart: pass @p restart = false
     /// when the caller is about to change the stream URL anyway.
     void setMainStreamAudio(bool enabled, bool restart);
+    /// Connects the running streams of an address again: a setting of the connection itself changed
+    void restartStream(const QString &uri);
 
     bool audioMuted() const { return _audioMuted; }
     void setAudioMuted(bool muted);

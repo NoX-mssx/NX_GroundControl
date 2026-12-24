@@ -1087,6 +1087,15 @@ void VideoManager::setMainStreamAudio(bool enabled, bool restart)
     }
 }
 
+void VideoManager::restartStream(const QString &uri)
+{
+    for (VideoReceiver *receiver : std::as_const(_videoReceivers)) {
+        if ((receiver->uri() == uri) && receiver->started()) {
+            _restartVideo(receiver);
+        }
+    }
+}
+
 void VideoManager::setAudioMuted(bool muted)
 {
     if (muted == _audioMuted) {

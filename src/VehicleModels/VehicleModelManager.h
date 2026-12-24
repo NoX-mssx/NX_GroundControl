@@ -23,7 +23,7 @@ Q_DECLARE_LOGGING_CATEGORY(VehicleModelManagerLog)
 /// Stores per-vehicle profiles ("models"): the cameras on board and the on-screen buttons that drive servo
 /// or relay outputs. Models are plain maps so the settings page can edit a copy and save it back whole:
 ///
-///     { name, room, cameras: [{ type, name, ip, user, password, mainUrl, secondaryUrl, audio }],
+///     { name, room, cameras: [{ type, name, ip, user, password, mainUrl, secondaryUrl, audio, trustSelfSigned }],
 ///             buttons: [{ name, onName, mode, resetOnDisarm, restoreOnArm, functions: [{ channel, kind: "pwm"|"gpio", value }] }],
 ///             motorTelemetry: { enabled, leftEsc, rightEsc, showTemperature, tempWarn, tempCrit, currentWarn, currentCrit },
 ///             battery: { enabled, emptyVoltage, fullVoltage },
@@ -202,6 +202,9 @@ private:
     void _renameInLinks(const QString &from, const QString &to, const QString &scope);
     QVariantList _activeCameras() const;
     QString _cameraUri(int cameraIndex) const;
+    /// Says which WebRTC servers of the active cameras are trusted without a check of their certificate. Returns the
+    /// addresses of running streams for which that changed.
+    QStringList _trustStreams();
     void _applyCameraStreams();
     /// Gives each shown camera a receiver, keeping the ones cameras already have
     void _assignStreams();

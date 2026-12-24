@@ -124,6 +124,14 @@ jobs:
             Write-Error "No GStreamer plugin DLLs installed"
             exit 1
           }
+          # WebRTC video comes in over UDP: the installer lets the program in
+          $rule = (netsh advfirewall firewall show rule name="$env:APP_NAME" verbose) -join "`n"
+          Write-Host $rule
+          # A missing rule is only reported: the exit code of netsh must not fail the step
+          $global:LASTEXITCODE = 0
+          if ($rule -notmatch [regex]::Escape($binary)) {
+            Write-Host "::warning title=Firewall rule::The installer did not add the UDP rule for $env:APP_NAME"
+          }
           "INSTALLER_PATH=$($installerExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # Loads the stream elements the app needs from the installed copy, the same way the app does,
