@@ -448,7 +448,7 @@ void VehicleModelManager::_activeVehicleChanged(Vehicle *vehicle)
     }
 
     if (vehicle != _activeVehicle) {
-        setPictureZoom(1.0);
+        _resetPictureZoom();
     }
     _activeVehicle = vehicle;
     _disarmedButtons.clear();
@@ -498,7 +498,7 @@ void VehicleModelManager::_updateActiveModel()
         _joystick->resyncModelSteps();
     }
 
-    setPictureZoom(1.0);
+    _resetPictureZoom();
     _mainCameraIndex = 0;
     _cameraEnabled.clear();
     for (qsizetype i = 0; i < _activeCameras().count(); i++) {
@@ -564,6 +564,15 @@ void VehicleModelManager::setPictureZoom(double zoom)
     emit pictureZoomChanged();
 }
 
+void VehicleModelManager::_resetPictureZoom()
+{
+    // By way of 1, which also centres the picture again
+    setPictureZoom(1.0);
+    if (_pictureZoomKnob >= 0.0) {
+        setPictureZoom(1.0 + (_pictureZoomKnob * (maxPictureZoom() - 1.0)));
+    }
+}
+
 void VehicleModelManager::setCameraEnabled(int cameraIndex, bool enabled)
 {
     if ((cameraIndex < 0) || (cameraIndex >= _cameraEnabled.count()) || (cameraIndex == _mainCameraIndex) ||
@@ -580,7 +589,7 @@ void VehicleModelManager::setMainCamera(int cameraIndex)
     if ((cameraIndex < 0) || (cameraIndex >= _cameraEnabled.count()) || (cameraIndex == _mainCameraIndex)) {
         return;
     }
-    setPictureZoom(1.0);
+    _resetPictureZoom();
     _mainCameraIndex = cameraIndex;
     _cameraEnabled[cameraIndex] = true;
     emit cameraStatesChanged();
@@ -840,6 +849,7 @@ void VehicleModelManager::_activeJoystickChanged(Joystick *joystick)
     }
     // Unplugged or changed with the talk button held
     emit talkButton(false);
+    _pictureZoomKnob = -1.0;
     _joystick = joystick;
     if (!_joystick) {
         return;
@@ -852,6 +862,11 @@ void VehicleModelManager::_activeJoystickChanged(Joystick *joystick)
         setPictureZoom(_pictureZoom + (direction * kPictureZoomStep));
     });
     (void) connect(_joystick, &Joystick::resetPictureZoom, this, [this]() { setPictureZoom(1.0); });
+    // The knob, the mouse and the buttons: whichever was used last
+    (void) connect(_joystick, &Joystick::pictureZoomKnob, this, [this](double position) {
+        _pictureZoomKnob = position;
+        setPictureZoom(1.0 + (std::max(position, 0.0) * (maxPictureZoom() - 1.0)));
+    });
 }
 
 void VehicleModelManager::_joystickModelButton(int buttonIndex, bool down)

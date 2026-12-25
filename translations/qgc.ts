@@ -10572,7 +10572,32 @@ VTOL</source>
         <source>Touchpad</source>
         <translation type="unfinished"></translation>
     </message>
-</context>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>Axis %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>Picture zoom with a knob</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>The knob is at %1x now.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>Axis %1 is moving.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>Turn the knob: its axis is shown here. If nothing changes, give the knob one of the channels 5 to 8 in the transmitter.</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 <context>
     <name>JoystickComponentButtons</name>
     <message>

@@ -37,6 +37,11 @@ SetupPage {
             property int    _lastPressed:           -1
             property bool   _showAllButtons:        false
 
+            // Axis values as they come in, for finding the axis of a knob: the free axis moved last, from 1
+            property var    _axisValues:            []
+            property var    _axisValuesAtRest:      []
+            property int    _movedAxis:             0
+
             // Actions that do nothing on a ground vehicle with NX cameras
             readonly property var _hiddenActions: [
                 "VTOL: Fixed Wing", "VTOL: Multi-Rotor",
@@ -192,6 +197,22 @@ SetupPage {
 
             Connections {
                 target: root.joystick
+
+                function onRawChannelValuesChanged(channelValues) {
+                    root._axisValues = channelValues
+                    if (root._axisValuesAtRest.length !== channelValues.length) {
+                        root._axisValuesAtRest = channelValues
+                        return
+                    }
+                    const free = root.joystick.freeAxes()
+                    for (let i = 0; i < free.length; i++) {
+                        if (Math.abs(channelValues[free[i] - 1] - root._axisValuesAtRest[free[i] - 1]) > 6000) {
+                            root._movedAxis = free[i]
+                            root._axisValuesAtRest = channelValues
+                            return
+                        }
+                    }
+                }
 
                 function onRawButtonPressedChanged(index, pressed) {
                     root._pressed[index] = pressed
@@ -473,6 +494,66 @@ SetupPage {
                         text:               qsTr("Smooth throttle")
                         fact:               root.joystick ? root.joystick.settings.throttleSmoothing : null
                         visible:            fact !== null
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth:   true
+                        implicitHeight:     1
+                        color:              Qt.rgba(1, 1, 1, 0.08)
+                    }
+
+                    ColumnLayout {
+                        id:                 zoomKnob
+                        Layout.fillWidth:   true
+                        spacing:            ScreenTools.defaultFontPixelHeight * 0.4
+                        visible:            root.joystick !== null
+
+                        readonly property int   _axis:      root.joystick ? root.joystick.settings.pictureZoomAxis.rawValue : 0
+                        readonly property bool  _reversed:  root.joystick ? root.joystick.settings.pictureZoomAxisReversed.rawValue : false
+                        // With the sticks calibrated anew, other axes are free
+                        readonly property var   _choices: {
+                            void root._calibrationShown
+                            const free = root.joystick ? root.joystick.freeAxes() : []
+                            return [{ axis: 0, text: qsTr("Not assigned") }].concat(free.map(axis => ({ axis: axis, text: qsTr("Axis %1").arg(axis) })))
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth:   true
+                            spacing:            ScreenTools.defaultFontPixelWidth
+
+                            QGCLabel {
+                                Layout.fillWidth:   true
+                                text:               qsTr("Picture zoom with a knob")
+                                font.weight:        Font.DemiBold
+                            }
+                            QGCCheckBoxSlider {
+                                text:       qsTr("Reverse")
+                                visible:    zoomKnob._axis > 0
+                                checked:    zoomKnob._reversed
+                                onClicked:  root.joystick.settings.pictureZoomAxisReversed.rawValue = checked
+                            }
+                            QGCComboBox {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 18
+                                model:                  zoomKnob._choices
+                                textRole:               "text"
+                                currentIndex:           Math.max(0, zoomKnob._choices.findIndex(c => c.axis === zoomKnob._axis))
+                                onActivated: (index) => root.joystick.settings.pictureZoomAxis.rawValue = zoomKnob._choices[index].axis
+                            }
+                        }
+
+                        QGCLabel {
+                            Layout.fillWidth:   true
+                            wrapMode:           Text.WordWrap
+                            color:              qgcPal.colorGrey
+                            text: {
+                                if (zoomKnob._axis > 0 && zoomKnob._axis <= root._axisValues.length) {
+                                    const zoom = 1 + root.joystick.knobPosition(root._axisValues[zoomKnob._axis - 1], zoomKnob._reversed) * (VehicleModelManager.maxPictureZoom - 1)
+                                    return qsTr("The knob is at %1x now.").arg(zoom.toLocaleString(Qt.locale(), "f", 1))
+                                }
+                                return root._movedAxis > 0 ? qsTr("Axis %1 is moving.").arg(root._movedAxis)
+                                                           : qsTr("Turn the knob: its axis is shown here. If nothing changes, give the knob one of the channels 5 to 8 in the transmitter.")
+                            }
+                        }
                     }
                 }
 

@@ -10598,6 +10598,31 @@ VTOL</translation>
       <source>Touchpad</source>
       <translation>Тачпад</translation>
     </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>Axis %1</source>
+      <translation>Ось %1</translation>
+    </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>Picture zoom with a knob</source>
+      <translation>Зум картинки крутилкой</translation>
+    </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>The knob is at %1x now.</source>
+      <translation>Сейчас крутилка стоит на %1x.</translation>
+    </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>Axis %1 is moving.</source>
+      <translation>Двигается ось %1.</translation>
+    </message>
+    <message>
+      <location filename="../src/Vehicle/VehicleSetup/JoystickComponent.qml" line="1" />
+      <source>Turn the knob: its axis is shown here. If nothing changes, give the knob one of the channels 5 to 8 in the transmitter.</source>
+      <translation>Покрутите крутилку: здесь появится её ось. Если ничего не меняется, назначьте крутилке в пульте один из каналов 5–8.</translation>
+    </message>
   </context>
   <context>
     <name>JoystickComponentButtons</name>

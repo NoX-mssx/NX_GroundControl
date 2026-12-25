@@ -130,6 +130,8 @@ Joystick::Joystick(const QString &name, int axisCount, int buttonCount, int hatC
         ensureFactThread(_joystickSettings.enableAdditionalAxis5());
         ensureFactThread(_joystickSettings.enableAdditionalAxis6());
         ensureFactThread(_joystickSettings.additionalAxesFunction());
+        ensureFactThread(_joystickSettings.pictureZoomAxis());
+        ensureFactThread(_joystickSettings.pictureZoomAxisReversed());
     }
 
     // Changes to manual control extension settings require re-calibration
@@ -1003,6 +1005,8 @@ void Joystick::_handleAxis()
             return;
         }
 
+        _handlePictureZoomKnob();
+
         bool useDeadband = _joystickSettings.useDeadband()->rawValue().toBool();
         bool throttleModeCenterZero = _joystickSettings.throttleModeCenterZero()->rawValue().toBool();
         bool negativeThrust = _joystickSettings.negativeThrust()->rawValue().toBool();
@@ -1668,6 +1672,44 @@ QStringList Joystick::buttonActions() const
     }
 
     return list;
+}
+
+QVariantList Joystick::freeAxes() const
+{
+    QVariantList axes;
+    for (int axis = 0; axis < _axisCount; axis++) {
+        if (_axisFunctionToJoystickAxisMap.key(axis, maxAxisFunction) == maxAxisFunction) {
+            axes.append(axis + 1);
+        }
+    }
+    return axes;
+}
+
+double Joystick::knobPosition(int axisValue, bool reversed)
+{
+    constexpr double kEnd = 0.02;
+    const double position = (axisValue + 32768) / 65535.0;
+    const double stretched = std::clamp((position - kEnd) / (1.0 - (2.0 * kEnd)), 0.0, 1.0);
+    return reversed ? (1.0 - stretched) : stretched;
+}
+
+void Joystick::_handlePictureZoomKnob()
+{
+    constexpr double kNoise = 0.01;
+    const int axis = _joystickSettings.pictureZoomAxis()->rawValue().toInt() - 1;
+    // An axis that got a function of the vehicle control since then is a stick now
+    const bool assigned = (axis >= 0) && (axis < _axisCount) &&
+                          (_axisFunctionToJoystickAxisMap.key(axis, maxAxisFunction) == maxAxisFunction);
+    const double position = assigned ? knobPosition(_getAxisValue(axis), _joystickSettings.pictureZoomAxisReversed()->rawValue().toBool()) : -1.0;
+    if (position == _pictureZoomKnob) {
+        return;
+    }
+    const bool atEnd = (position <= 0.0) || (position >= 1.0);
+    if (!atEnd && (std::abs(position - _pictureZoomKnob) < kNoise)) {
+        return;
+    }
+    _pictureZoomKnob = position;
+    emit pictureZoomKnob(position);
 }
 
 bool Joystick::_isLocalAction(const QString &action)

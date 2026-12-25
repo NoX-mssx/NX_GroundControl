@@ -40,6 +40,8 @@ public:
     DEFINE_SETTINGFACT(enableAdditionalAxis4)
     DEFINE_SETTINGFACT(enableAdditionalAxis5)
     DEFINE_SETTINGFACT(enableAdditionalAxis6)
+    DEFINE_SETTINGFACT(pictureZoomAxis)
+    DEFINE_SETTINGFACT(pictureZoomAxisReversed)
 
 private:
     QString _joystickName;

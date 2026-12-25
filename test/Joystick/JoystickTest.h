@@ -35,6 +35,7 @@ private slots:
     void _readAxisValuesTest();
     void _axisRangeTest();
     void _axisUpdateDueTest();
+    void _knobPositionTest();
 
     // Button reading tests
     void _readButtonStatesTest();

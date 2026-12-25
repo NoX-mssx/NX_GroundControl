@@ -78,7 +78,7 @@ class VehicleModelManager : public QObject
     /// first frame; the screen keeps the previous picture meanwhile instead of going black
     Q_PROPERTY(bool         switchingStream     READ switchingStream    NOTIFY switchingStreamChanged)
     /// Digital zoom of the main picture on the screen, 1 to maxPictureZoom; neither the camera nor a recording knows
-    /// of it. Back to 1 with another main camera or vehicle.
+    /// of it. Back to 1, or to where the joystick's zoom knob is, with another main camera or vehicle.
     Q_PROPERTY(double       pictureZoom         READ pictureZoom        WRITE setPictureZoom NOTIFY pictureZoomChanged)
     Q_PROPERTY(double       maxPictureZoom      READ maxPictureZoom     CONSTANT)
 
@@ -241,7 +241,9 @@ private:
     QStringList _streamUris = QStringList(1 + kAuxiliaryCameraCount, QString());
     bool _secondaryStream = false;
     bool _switchingStream = false;
+    void _resetPictureZoom();
     double _pictureZoom = 1.0;
+    double _pictureZoomKnob = -1.0;     ///< Position of the joystick's zoom knob, 0 to 1; -1 without one
     static constexpr double kPictureZoomStep = 0.5; ///< One press of a joystick button
     bool _switchSawStop = false;        ///< The old picture has stopped; the next start ends the switch
     QTimer _switchTimer;                ///< Gives up waiting for the new stream

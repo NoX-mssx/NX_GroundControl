@@ -154,6 +154,21 @@
             "type": "bool",
             "default": false,
             "label": "Enable additional axis 6"
+        },
+        {
+            "name": "pictureZoomAxis",
+            "shortDesc": "Axis of a knob for the digital zoom of the main picture, starting at 1. 0: none.",
+            "type": "int32",
+            "min": 0,
+            "default": 0,
+            "label": "Picture zoom axis"
+        },
+        {
+            "name": "pictureZoomAxisReversed",
+            "shortDesc": "The zoom knob works the other way round",
+            "type": "bool",
+            "default": false,
+            "label": "Picture zoom axis reversed"
         }
     ]
 }

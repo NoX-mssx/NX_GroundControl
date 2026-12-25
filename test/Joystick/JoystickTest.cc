@@ -196,6 +196,19 @@ void JoystickTest::_axisUpdateDueTest()
 //-----------------------------------------------------------------------------
 // Button Tests
 //-----------------------------------------------------------------------------
+void JoystickTest::_knobPositionTest()
+{
+    QCOMPARE(Joystick::knobPosition(-32768, false), 0.0);
+    QCOMPARE(Joystick::knobPosition(32767, false), 1.0);
+    QVERIFY(std::abs(Joystick::knobPosition(0, false) - 0.5) < 0.001);
+    // A radio whose knob does not quite reach the ends
+    QCOMPARE(Joystick::knobPosition(-32000, false), 0.0);
+    QCOMPARE(Joystick::knobPosition(32000, false), 1.0);
+    // The other way round
+    QCOMPARE(Joystick::knobPosition(-32768, true), 1.0);
+    QCOMPARE(Joystick::knobPosition(32767, true), 0.0);
+}
+
 void JoystickTest::_readButtonStatesTest()
 {
     _mockJoystick = std::unique_ptr<MockJoystick>(MockJoystick::create(QStringLiteral("Button Read Test"), 4, 16, 1));

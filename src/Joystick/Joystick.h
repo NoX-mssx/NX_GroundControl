@@ -205,6 +205,10 @@ public:
     QString name() const { return _name; }
     int buttonCount() const { return _totalButtonCount; }
     int axisCount() const { return _axisCount; }
+    /// NX: numbers (from 1) of the axes no function of the vehicle control has, e.g. a knob
+    Q_INVOKABLE QVariantList freeAxes() const;
+    /// NX: position of a knob, 0 to 1, from the raw value of its axis; a little before each end counts as the end
+    Q_INVOKABLE static double knobPosition(int axisValue, bool reversed);
     virtual bool requiresCalibration() const { return true; }
     virtual bool hasRumble() const { return false; }
     virtual bool hasRumbleTriggers() const { return false; }
@@ -387,6 +391,8 @@ signals:
     /// NX: a joystick button assigned to the digital zoom of the main picture was pressed: 1 closer, -1 back
     void stepPictureZoom(int direction);
     void resetPictureZoom();
+    /// NX: the knob assigned to the digital zoom was turned to this position, 0 to 1; -1: no knob is assigned any more
+    void pictureZoomKnob(double position);
     void unknownAction(const QString &action);
     void vehicleJoystickData(float roll, float pitch, float yaw, float throttle, uint16_t buttonsLow, uint16_t buttonsHigh, float gimbalPitch, float gimbalYaw);
     void rawChannelValuesChanged(QVector<int> channelValues); ///< Signalled during PollingForConfiguration
@@ -468,6 +474,8 @@ private:
     uint16_t _adjustRangeToRcOverridePwm(int value, const AxisCalibration_t &calibration, bool withDeadbands);
 
     void _executeButtonAction(const QString &action, const ButtonEvent_t buttonEvent);
+    /// NX: tells of the zoom knob once it has moved
+    void _handlePictureZoomKnob();
     /// NX: an action for this computer only, whose button the vehicle is not told of
     static bool _isLocalAction(const QString &action);
     /// NX: the talk button is up, or can no longer be told to be down
@@ -509,6 +517,7 @@ private:
     std::atomic<bool> _exitPollingThread = false;    ///< true: signal thread to exit
     std::atomic<bool> _resyncModelSteps = false;     ///< NX: see resyncModelSteps()
     bool _talking = false;                           ///< NX: talk(true) was signalled last. GUI thread.
+    double _pictureZoomKnob = -1.0;                  ///< NX: last pictureZoomKnob signalled. Polling thread.
 
     // HOTAS/Multi-device linking
     QString _linkedGroupId;
