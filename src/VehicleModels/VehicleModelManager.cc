@@ -27,6 +27,7 @@
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
 
+#include <algorithm>
 #include <utility>
 
 QGC_LOGGING_CATEGORY(VehicleModelManagerLog, "VehicleModels.VehicleModelManager")
@@ -446,6 +447,9 @@ void VehicleModelManager::_activeVehicleChanged(Vehicle *vehicle)
         (void) disconnect(_activeVehicle, &Vehicle::mavlinkMessageReceived, this, &VehicleModelManager::_mavlinkMessageReceived);
     }
 
+    if (vehicle != _activeVehicle) {
+        setPictureZoom(1.0);
+    }
     _activeVehicle = vehicle;
     _disarmedButtons.clear();
     if (_activeVehicle) {
@@ -494,6 +498,7 @@ void VehicleModelManager::_updateActiveModel()
         _joystick->resyncModelSteps();
     }
 
+    setPictureZoom(1.0);
     _mainCameraIndex = 0;
     _cameraEnabled.clear();
     for (qsizetype i = 0; i < _activeCameras().count(); i++) {
@@ -548,6 +553,17 @@ void VehicleModelManager::setSecondaryStream(bool secondaryStream)
     _applyCameraStreams();
 }
 
+void VehicleModelManager::setPictureZoom(double zoom)
+{
+    // Also takes care of a value that is not a number
+    zoom = (zoom > 1.0) ? std::min(zoom, maxPictureZoom()) : 1.0;
+    if (zoom == _pictureZoom) {
+        return;
+    }
+    _pictureZoom = zoom;
+    emit pictureZoomChanged();
+}
+
 void VehicleModelManager::setCameraEnabled(int cameraIndex, bool enabled)
 {
     if ((cameraIndex < 0) || (cameraIndex >= _cameraEnabled.count()) || (cameraIndex == _mainCameraIndex) ||
@@ -564,6 +580,7 @@ void VehicleModelManager::setMainCamera(int cameraIndex)
     if ((cameraIndex < 0) || (cameraIndex >= _cameraEnabled.count()) || (cameraIndex == _mainCameraIndex)) {
         return;
     }
+    setPictureZoom(1.0);
     _mainCameraIndex = cameraIndex;
     _cameraEnabled[cameraIndex] = true;
     emit cameraStatesChanged();
@@ -831,6 +848,10 @@ void VehicleModelManager::_activeJoystickChanged(Joystick *joystick)
     (void) connect(_joystick, &Joystick::modelButtonStep, this, &VehicleModelManager::selectStep);
     (void) connect(_joystick, &Joystick::toggleVideoQuality, this, [this]() { setSecondaryStream(!_secondaryStream); });
     (void) connect(_joystick, &Joystick::talk, this, &VehicleModelManager::talkButton);
+    (void) connect(_joystick, &Joystick::stepPictureZoom, this, [this](int direction) {
+        setPictureZoom(_pictureZoom + (direction * kPictureZoomStep));
+    });
+    (void) connect(_joystick, &Joystick::resetPictureZoom, this, [this]() { setPictureZoom(1.0); });
 }
 
 void VehicleModelManager::_joystickModelButton(int buttonIndex, bool down)

@@ -77,6 +77,10 @@ class VehicleModelManager : public QObject
     /// true from a change of the main picture (HD/SD, another camera) until the new stream shows its
     /// first frame; the screen keeps the previous picture meanwhile instead of going black
     Q_PROPERTY(bool         switchingStream     READ switchingStream    NOTIFY switchingStreamChanged)
+    /// Digital zoom of the main picture on the screen, 1 to maxPictureZoom; neither the camera nor a recording knows
+    /// of it. Back to 1 with another main camera or vehicle.
+    Q_PROPERTY(double       pictureZoom         READ pictureZoom        WRITE setPictureZoom NOTIFY pictureZoomChanged)
+    Q_PROPERTY(double       maxPictureZoom      READ maxPictureZoom     CONSTANT)
 
 public:
     explicit VehicleModelManager(QObject *parent = nullptr);
@@ -96,6 +100,9 @@ public:
     QString mainStream() const;
     bool secondaryStream() const { return _secondaryStream; }
     bool switchingStream() const { return _switchingStream; }
+    double pictureZoom() const { return _pictureZoom; }
+    void setPictureZoom(double zoom);
+    static constexpr double maxPictureZoom() { return 3.0; }
     void setSecondaryStream(bool secondaryStream);
 
     /// Shows or hides a camera. The main camera cannot be hidden.
@@ -179,6 +186,7 @@ signals:
     void cameraStreamsChanged();
     void secondaryStreamChanged();
     void switchingStreamChanged();
+    void pictureZoomChanged();
     void buttonStatesChanged();
     /// The joystick button assigned to talking through the camera went down or up
     void talkButton(bool down);
@@ -233,6 +241,8 @@ private:
     QStringList _streamUris = QStringList(1 + kAuxiliaryCameraCount, QString());
     bool _secondaryStream = false;
     bool _switchingStream = false;
+    double _pictureZoom = 1.0;
+    static constexpr double kPictureZoomStep = 0.5; ///< One press of a joystick button
     bool _switchSawStop = false;        ///< The old picture has stopped; the next start ends the switch
     QTimer _switchTimer;                ///< Gives up waiting for the new stream
     QVariantList _buttonSteps;          ///< Per button of the active model: position in "steps" mode, -1 unknown

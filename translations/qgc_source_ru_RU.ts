@@ -7932,6 +7932,11 @@ VTOL</translation>
       <source>Reverse</source>
       <translation>Реверс</translation>
     </message>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Zoom</source>
+      <translation>Зум</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewGripperButton</name>
@@ -10273,6 +10278,21 @@ VTOL</translation>
       <location filename="../src/Joystick/Joystick.h" line="1" />
       <source>Talk through camera (hold)</source>
       <translation>Говорить через камеру (пока нажата)</translation>
+    </message>
+    <message>
+      <location filename="../src/Joystick/Joystick.h" line="1" />
+      <source>Picture zoom +</source>
+      <translation>Зум картинки +</translation>
+    </message>
+    <message>
+      <location filename="../src/Joystick/Joystick.h" line="1" />
+      <source>Picture zoom -</source>
+      <translation>Зум картинки −</translation>
+    </message>
+    <message>
+      <location filename="../src/Joystick/Joystick.h" line="1" />
+      <source>Picture zoom reset</source>
+      <translation>Сброс зума картинки</translation>
     </message>
   </context>
   <context>

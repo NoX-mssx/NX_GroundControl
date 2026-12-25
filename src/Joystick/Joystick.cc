@@ -1211,9 +1211,9 @@ void Joystick::_handleAxis()
         // Set up button bitmap
         quint64 buttonPressedBits = 0;  ///< Buttons pressed for manualControl signal
         for (int buttonIndex = 0; buttonIndex < _totalButtonCount; buttonIndex++) {
-            // NX: talking is no command for the vehicle, whose firmware may switch its mode on this very button
+            // NX: talking or zooming is no command for the vehicle, whose firmware may switch its mode on this very button
             const auto &assignedAction = _assignedButtonActions[buttonIndex];
-            if (assignedAction && (assignedAction->actionName == _buttonActionTalk)) {
+            if (assignedAction && _isLocalAction(assignedAction->actionName)) {
                 continue;
             }
             const quint64 buttonBit = static_cast<quint64>(1LL << buttonIndex);
@@ -1670,6 +1670,12 @@ QStringList Joystick::buttonActions() const
     return list;
 }
 
+bool Joystick::_isLocalAction(const QString &action)
+{
+    return (action == _buttonActionTalk) || (action == _buttonActionPictureZoomIn) ||
+           (action == _buttonActionPictureZoomOut) || (action == _buttonActionPictureZoomReset);
+}
+
 void Joystick::_endTalk()
 {
     if (_talking) {
@@ -1924,6 +1930,16 @@ void Joystick::_buildAvailableButtonsActionList(Vehicle *vehicle)
                 emit talk(true);
             }
         }));
+    _availableButtonActions->append(new AvailableButtonAction(_buttonActionPictureZoomIn,
+        [this]() { emit stepPictureZoom(1); },
+        nullptr,
+        [this]() { emit stepPictureZoom(1); }));
+    _availableButtonActions->append(new AvailableButtonAction(_buttonActionPictureZoomOut,
+        [this]() { emit stepPictureZoom(-1); },
+        nullptr,
+        [this]() { emit stepPictureZoom(-1); }));
+    _availableButtonActions->append(new AvailableButtonAction(_buttonActionPictureZoomReset,
+        [this]() { emit resetPictureZoom(); }));
 
     const auto customActions = QGCCorePlugin::instance()->joystickActions();
     for (const auto &action : customActions) {

@@ -46,6 +46,46 @@ Item {
     property bool   _isMode_FILL:       _fitMode === 2
     property bool   _isMode_NO_CROP:    _fitMode === 3
 
+    // NX: digital zoom. The picture is scaled around the point of it that is in the middle of the view (0..1), which
+    // stays where the picture covers the view, or is its middle in a direction where it does not.
+    readonly property real _zoom:       VehicleModelManager.pictureZoom
+    readonly property bool zoomed:      _zoom > 1
+    property real   _centreX:           0.5
+    property real   _centreY:           0.5
+    readonly property real _pictureX:   Math.round(width / 2 - _keptCentre(_centreX, width, videoContentArea.width) * videoContentArea.width * _zoom)
+    readonly property real _pictureY:   Math.round(height / 2 - _keptCentre(_centreY, height, videoContentArea.height) * videoContentArea.height * _zoom)
+
+    on_ZoomChanged: _lookAt(_centreX, _centreY)
+
+    function _keptCentre(centre, view, picture) {
+        const half = (zoomed && picture > 0) ? view / (2 * picture * _zoom) : 0.5
+        return half >= 0.5 ? 0.5 : Math.max(half, Math.min(1 - half, centre))
+    }
+
+    function _lookAt(centreX, centreY) {
+        _centreX = _keptCentre(centreX, width, videoContentArea.width)
+        _centreY = _keptCentre(centreY, height, videoContentArea.height)
+    }
+
+    /// Zooms by a factor; what is under the point stays under it
+    function zoomAt(factor, pointX, pointY) {
+        const partX = (pointX - _pictureX) / (videoContentArea.width * _zoom)
+        const partY = (pointY - _pictureY) / (videoContentArea.height * _zoom)
+        VehicleModelManager.pictureZoom = _zoom * factor
+        _lookAt(partX + (width / 2 - pointX) / (videoContentArea.width * _zoom),
+                partY + (height / 2 - pointY) / (videoContentArea.height * _zoom))
+    }
+
+    /// Moves the zoomed picture along with the mouse
+    function pan(deltaX, deltaY) {
+        _lookAt(_centreX - deltaX / (videoContentArea.width * _zoom), _centreY - deltaY / (videoContentArea.height * _zoom))
+    }
+
+    /// Where a point of the view would be without the zoom
+    function unzoomed(pointX, pointY) {
+        return Qt.point(videoContentArea.x + (pointX - _pictureX) / _zoom, videoContentArea.y + (pointY - _pictureY) / _zoom)
+    }
+
     // NX: each camera keeps playing on its own receiver while it is shown, large or small. The main view shows
     // the picture of the receiver playing the main camera, moved here from its small window, so a click on a small
     // window swaps the pictures at once instead of restarting the streams.
@@ -176,7 +216,12 @@ Item {
         // NX: a plain item rather than a Loader, so the picture in it can be swapped (see _claimMainPicture)
         Item {
             id:                 videoStreamLoader
-            anchors.fill:       videoContentArea
+            x:                  root._pictureX
+            y:                  root._pictureY
+            width:              videoContentArea.width
+            height:             videoContentArea.height
+            transformOrigin:    Item.TopLeft
+            scale:              root._zoom
             visible:            _showStreamLoader
 
             property bool videoDisabled: QGroundControl.settingsManager.videoSettings.videoSource.rawValue === QGroundControl.settingsManager.videoSettings.disabledVideoSource
@@ -189,7 +234,12 @@ Item {
         //-- UVC Video (USB Camera or Video Device)
         Loader {
             id:             cameraLoader
-            anchors.fill:   videoContentArea
+            x:              root._pictureX
+            y:              root._pictureY
+            width:          videoContentArea.width
+            height:         videoContentArea.height
+            transformOrigin: Item.TopLeft
+            scale:          root._zoom
             visible:        _showUvcLoader
             source:         _showUvcLoader ? "qrc:/qml/QGroundControl/FlyView/FlightDisplayViewUVC.qml" : "qrc:/qml/QGroundControl/FlyView/FlightDisplayViewDummy.qml"
         }

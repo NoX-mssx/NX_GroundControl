@@ -1139,6 +1139,32 @@ Item {
             anchors.centerIn:   parent
             spacing:            ScreenTools.defaultFontPixelHeight / 2
 
+            // Digital zoom of the main picture; also with the mouse wheel over it
+            Row {
+                spacing: ScreenTools.defaultFontPixelWidth
+
+                QGCLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   qsTr("Zoom")
+                }
+
+                QGCSlider {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width:                  ScreenTools.defaultFontPixelWidth * 16
+                    from:                   1
+                    to:                     VehicleModelManager.maxPictureZoom
+                    stepSize:               0.1
+                    snapMode:               Slider.SnapAlways
+                    value:                  VehicleModelManager.pictureZoom
+                    onMoved:                VehicleModelManager.pictureZoom = value
+                }
+
+                QGCLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   VehicleModelManager.pictureZoom.toLocaleString(Qt.locale(), "f", 1) + "x"
+                }
+            }
+
             // Drives the vehicle rear end first. Switched only while it is disarmed; off again with the link.
             QGCCheckBoxSlider {
                 text:       qsTr("Reverse")

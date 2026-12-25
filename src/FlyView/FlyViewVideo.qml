@@ -91,6 +91,10 @@ Item {
         property real _pressY:      0
         property bool _dragging:    false
         property bool _doubleClicked: false
+        // NX: the drag moves the zoomed picture instead of the gimbal
+        property bool _panning:     false
+        property real _panX:        0
+        property real _panY:        0
         readonly property real _dragThreshold: 10
 
         // Defer single-click handling so a double-click (fullscreen toggle) doesn't also
@@ -117,10 +121,15 @@ Item {
             QGroundControl.videoManager.fullScreen = !QGroundControl.videoManager.fullScreen
         }
 
+        onWheel: (wheel) => videoStreaming.zoomAt(Math.pow(1.15, wheel.angleDelta.y / 120), wheel.x, wheel.y)
+
         onPressed: (mouse) => {
             _pressX = mouse.x
             _pressY = mouse.y
             _dragging = false
+            _panning = videoStreaming.zoomed
+            _panX = mouse.x
+            _panY = mouse.y
             // Clear any stale flag (e.g. double-click followed by drag releases through the
             // drag branch without consuming it). Safe: pressed is emitted before doubleClicked.
             _doubleClicked = false
@@ -129,10 +138,16 @@ Item {
         onPositionChanged: (mouse) => {
             if (!_dragging && (Math.abs(mouse.x - _pressX) >= _dragThreshold || Math.abs(mouse.y - _pressY) >= _dragThreshold)) {
                 _dragging = true
-                onScreenGimbalController.mouseDragStart(_pressX, _pressY)
-                cameraTrackingController.mouseDragStart(_pressX, _pressY)
+                if (!_panning) {
+                    onScreenGimbalController.mouseDragStart(_pressX, _pressY)
+                    cameraTrackingController.mouseDragStart(_pressX, _pressY)
+                }
             }
-            if (_dragging) {
+            if (_dragging && _panning) {
+                videoStreaming.pan(mouse.x - _panX, mouse.y - _panY)
+                _panX = mouse.x
+                _panY = mouse.y
+            } else if (_dragging) {
                 onScreenGimbalController.mouseDragPositionChanged(mouse.x, mouse.y)
                 cameraTrackingController.mouseDragPositionChanged(mouse.x, mouse.y)
             }
@@ -140,14 +155,17 @@ Item {
 
         onReleased: (mouse) => {
             if (_dragging) {
-                onScreenGimbalController.mouseDragEnd()
-                cameraTrackingController.mouseDragEnd(mouse.x, mouse.y)
+                if (!_panning) {
+                    onScreenGimbalController.mouseDragEnd()
+                    cameraTrackingController.mouseDragEnd(mouse.x, mouse.y)
+                }
             } else if (_doubleClicked) {
                 // Second release of a double-click - fullscreen toggle already handled
                 _doubleClicked = false
             } else {
-                singleClickTimer.clickX = mouse.x
-                singleClickTimer.clickY = mouse.y
+                const point = videoStreaming.unzoomed(mouse.x, mouse.y)
+                singleClickTimer.clickX = point.x
+                singleClickTimer.clickY = point.y
                 singleClickTimer.restart()
             }
             _dragging = false
