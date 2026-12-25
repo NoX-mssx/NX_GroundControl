@@ -52,6 +52,11 @@ Rectangle {
         return parts.join(" · ")
     }
 
+    /// The folded folders are kept with those of the links page, per room
+    function _foldKey(folderId) {
+        return "pritunl:" + folderId
+    }
+
     function _askName(title, name, action) {
         nameDialogFactory.open({ title: title, name: name, confirmText: name === "" ? qsTr("Create") : qsTr("Rename"), action: action })
     }
@@ -77,7 +82,10 @@ Rectangle {
         title:          qsTr("Add Pritunl Profiles")
         fileMode:       FileDialog.OpenFiles
         nameFilters:    [ qsTr("Pritunl profiles (*.tar *.ovpn *.conf)"), qsTr("All files (*)") ]
-        onAccepted:     RoomManager.addPritunlProfiles(folderId, selectedFiles)
+        onAccepted: {
+            LinkFolders.setCollapsed(root._foldKey(folderId), false)
+            RoomManager.addPritunlProfiles(folderId, selectedFiles)
+        }
 
         property string folderId
     }
@@ -245,7 +253,8 @@ Rectangle {
 
                         required property var modelData
 
-                        readonly property var _links: root._linksOf[modelData.folderId] || []
+                        readonly property var   _links:     root._linksOf[modelData.folderId] || []
+                        readonly property bool  _expanded:  LinkFolders.collapsed.indexOf(root._foldKey(modelData.folderId)) < 0
 
                         Column {
                             id:                     cardColumn
@@ -260,36 +269,62 @@ Rectangle {
                                 width:      parent.width
                                 spacing:    ScreenTools.defaultFontPixelWidth
 
-                                QGCColoredImage {
-                                    Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 1.2
-                                    Layout.preferredHeight: Layout.preferredWidth
-                                    sourceSize.height:      Layout.preferredHeight
-                                    source:                 "/res/nx/Folder.svg"
-                                    color:                  qgcPal.buttonHighlight
-                                }
-                                Column {
-                                    Layout.fillWidth: true
+                                // The arrow and the name fold and unfold the folder
+                                Item {
+                                    Layout.fillWidth:       true
+                                    Layout.preferredHeight: headerLayout.implicitHeight
 
-                                    QGCLabel {
-                                        width:          parent.width
-                                        text:           folderCard.modelData.name
-                                        font.weight:    Font.ExtraBold
-                                        font.pointSize: ScreenTools.mediumFontPointSize
-                                        elide:          Text.ElideRight
-                                    }
-                                    QGCLabel {
-                                        width:          parent.width
-                                        font.pointSize: ScreenTools.smallFontPointSize
-                                        elide:          Text.ElideRight
-                                        color:          folderCard.modelData.profiles.length > 0 && folderCard.modelData.free === 0
-                                                        ? qgcPal.colorOrange : qgcPal.colorGrey
-                                        text: {
-                                            const count = folderCard.modelData.profiles.length
-                                            const parts = [ count > 0 ? qsTr("Free: %1 of %2").arg(folderCard.modelData.free).arg(count)
-                                                                      : qsTr("No profiles") ]
-                                            if (folderCard._links.length > 0) parts.push(qsTr("Links: %1").arg(folderCard._links.join(", ")))
-                                            return parts.join(" · ")
+                                    RowLayout {
+                                        id:             headerLayout
+                                        anchors.fill:   parent
+                                        spacing:        ScreenTools.defaultFontPixelWidth
+
+                                        QGCColoredImage {
+                                            Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 0.9
+                                            Layout.preferredHeight: Layout.preferredWidth
+                                            sourceSize.height:      Layout.preferredHeight
+                                            source:                 "/res/nx/ChevronDown.svg"
+                                            color:                  qgcPal.colorGrey
+                                            rotation:               folderCard._expanded ? 0 : -90
                                         }
+                                        QGCColoredImage {
+                                            Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 1.2
+                                            Layout.preferredHeight: Layout.preferredWidth
+                                            sourceSize.height:      Layout.preferredHeight
+                                            source:                 "/res/nx/Folder.svg"
+                                            color:                  qgcPal.buttonHighlight
+                                        }
+                                        Column {
+                                            Layout.fillWidth: true
+
+                                            QGCLabel {
+                                                width:          parent.width
+                                                text:           folderCard.modelData.name
+                                                font.weight:    Font.ExtraBold
+                                                font.pointSize: ScreenTools.mediumFontPointSize
+                                                elide:          Text.ElideRight
+                                            }
+                                            QGCLabel {
+                                                width:          parent.width
+                                                font.pointSize: ScreenTools.smallFontPointSize
+                                                elide:          Text.ElideRight
+                                                color:          folderCard.modelData.profiles.length > 0 && folderCard.modelData.free === 0
+                                                                ? qgcPal.colorOrange : qgcPal.colorGrey
+                                                text: {
+                                                    const count = folderCard.modelData.profiles.length
+                                                    const parts = [ count > 0 ? qsTr("Free: %1 of %2").arg(folderCard.modelData.free).arg(count)
+                                                                              : qsTr("No profiles") ]
+                                                    if (folderCard._links.length > 0) parts.push(qsTr("Links: %1").arg(folderCard._links.join(", ")))
+                                                    return parts.join(" · ")
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill:   parent
+                                        cursorShape:    Qt.PointingHandCursor
+                                        onClicked:      LinkFolders.setCollapsed(root._foldKey(folderCard.modelData.folderId), folderCard._expanded)
                                     }
                                 }
                                 QGCButton {
@@ -325,7 +360,10 @@ Rectangle {
                                                     title:      qsTr("Delete Folder"),
                                                     message:    qsTr("Delete the folder \"%1\" with its profiles (%2)?").arg(folder.name).arg(folder.profiles.length)
                                                                 + (links.length > 0 ? " " + qsTr("Links that use it can no longer connect through Pritunl: %1.").arg(links.join(", ")) : ""),
-                                                    action:     function () { RoomManager.deletePritunlFolder(folder.folderId) }
+                                                    action: function () {
+                                                        LinkFolders.setCollapsed(root._foldKey(folder.folderId), false)
+                                                        RoomManager.deletePritunlFolder(folder.folderId)
+                                                    }
                                                 })
                                             }
                                         }
@@ -334,7 +372,7 @@ Rectangle {
                             }
 
                             Repeater {
-                                model: folderCard.modelData.profiles
+                                model: folderCard._expanded ? folderCard.modelData.profiles : []
 
                                 Rectangle {
                                     id:         profileRow

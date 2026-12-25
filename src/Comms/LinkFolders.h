@@ -9,8 +9,8 @@
 ///
 /// A link names its folder itself (LinkConfiguration::folder), so the folder travels with the link, also to the
 /// other admins of a room. What is kept here is per scope (see RoomScope): the order of the folders, folders that
-/// no link is in yet, and which folders are folded on the Rover page. Folders named by links but unknown here
-/// (made by another admin of the room) come after the known ones.
+/// no link is in yet, and which folders are folded on the Rover page (also "pritunl:<id>", those of Pritunl
+/// profiles). Folders named by links but unknown here (made by another admin of the room) come after the known ones.
 class LinkFolders : public QObject
 {
     Q_OBJECT

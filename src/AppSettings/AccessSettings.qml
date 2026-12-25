@@ -1576,22 +1576,50 @@ Rectangle {
                         readonly property var _boards:      giveDialog._inFolder(modelData)
                         readonly property var _ids:         _boards.map(board => board.boardId)
                         readonly property bool _allChosen:  _ids.length > 0 && _ids.every(id => giveDialog._isChosen(id))
+                        readonly property int  _chosenHere: _ids.filter(id => giveDialog._isChosen(id)).length
+                        readonly property bool _expanded:   !giveDialog._byFolder || LinkFolders.collapsed.indexOf(modelData) < 0
 
-                        QGCCheckBox {
+                        RowLayout {
                             Layout.topMargin:   ScreenTools.defaultFontPixelHeight / 4
                             visible:            giveDialog._byFolder
-                            text:               qsTr("%1 (%2)").arg(section.modelData !== "" ? section.modelData : qsTr("No folder"))
-                                                               .arg(section._ids.length)
-                            textBold:           true
-                            checked:            section._allChosen
-                            onClicked: {
-                                giveDialog._setChosen(section._ids, !section._allChosen)
-                                checked = Qt.binding(() => section._allChosen)
+                            spacing:            ScreenTools.defaultFontPixelWidth
+
+                            // Folds and unfolds the folder
+                            QGCColoredImage {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight
+                                Layout.preferredHeight: Layout.preferredWidth
+                                sourceSize.height:      Layout.preferredHeight
+                                source:                 "/res/nx/ChevronDown.svg"
+                                color:                  qgcPal.colorGrey
+                                rotation:               section._expanded ? 0 : -90
+
+                                MouseArea {
+                                    anchors.fill:       parent
+                                    anchors.margins:    -ScreenTools.defaultFontPixelHeight * 0.4
+                                    cursorShape:        Qt.PointingHandCursor
+                                    onClicked:          LinkFolders.setCollapsed(section.modelData, section._expanded)
+                                }
+                            }
+                            QGCCheckBox {
+                                text:       qsTr("%1 (%2)").arg(section.modelData !== "" ? section.modelData : qsTr("No folder"))
+                                                           .arg(section._ids.length)
+                                textBold:   true
+                                checked:    section._allChosen
+                                onClicked: {
+                                    giveDialog._setChosen(section._ids, !section._allChosen)
+                                    checked = Qt.binding(() => section._allChosen)
+                                }
+                            }
+                            // Chosen vehicles that a folded folder hides
+                            QGCLabel {
+                                visible:    !section._expanded && section._chosenHere > 0
+                                text:       "✓ " + section._chosenHere
+                                color:      qgcPal.buttonHighlight
                             }
                         }
 
                         Repeater {
-                            model: section._boards
+                            model: section._expanded ? section._boards : []
 
                             QGCCheckBox {
                                 required property var modelData
