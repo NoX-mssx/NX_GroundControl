@@ -132,6 +132,12 @@ jobs:
           if ($rule -notmatch [regex]::Escape($binary)) {
             Write-Host "::warning title=Firewall rule::The installer did not add the UDP rule for $env:APP_NAME"
           }
+          # The shortcuts show the logo of this version, from the icon file beside the program
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:PUBLIC\Desktop\$env:APP_NAME.lnk")
+          Write-Host "Desktop shortcut: $($lnk.TargetPath), icon $($lnk.IconLocation)"
+          if (-not (Test-Path ($lnk.IconLocation -replace ',\d+$', ''))) {
+            Write-Host "::warning title=Shortcut icon::The icon file of the desktop shortcut is missing"
+          }
           "INSTALLER_PATH=$($installerExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # Loads the stream elements the app needs from the installed copy, the same way the app does,
