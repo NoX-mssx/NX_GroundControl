@@ -22,6 +22,7 @@ target_sources(${CMAKE_PROJECT_NAME}
         LogReplayLinkController.h
         MAVLinkProtocol.cc
         MAVLinkProtocol.h
+        ReverseDrive.h
         TCPLink.cc
         TCPLink.h
         UdpIODevice.cc

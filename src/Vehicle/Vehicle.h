@@ -152,6 +152,8 @@ public:
     Q_PROPERTY(bool                 localRcControl              READ localRcControl             WRITE setLocalRcControl             NOTIFY localRcControlChanged)
     /// NX: back to the TX12 asked for; it takes over once its sticks are centred
     Q_PROPERTY(bool                 localRcResuming             READ localRcResuming                                                NOTIFY localRcControlChanged)
+    /// NX: the sticks drive the vehicle rear end first (setReverseDrive)
+    Q_PROPERTY(bool                 reverseDrive                READ reverseDrive                                                   NOTIFY reverseDriveChanged)
     Q_PROPERTY(bool                 autoDisarm                  READ autoDisarm                                                     NOTIFY autoDisarmChanged)
     Q_PROPERTY(bool                 flightModeSetAvailable      READ flightModeSetAvailable                                         CONSTANT)
     Q_PROPERTY(QStringList          flightModes                 READ flightModes                                                    NOTIFY flightModesChanged)
@@ -430,6 +432,13 @@ public:
     bool localRcControl() const { return _localRcState.load() == LocalRcLocal; }
     bool localRcResuming() const { return _localRcState.load() == LocalRcResuming; }
     void setLocalRcControl(bool local);
+
+    /// NX: turns driving rear end first on or off (see ReverseDrive). Only while disarmed: the vehicle would
+    /// otherwise change direction under way. Stays on when the connection drops and comes back; off again once the
+    /// operator has switched the link off.
+    /// @return an empty string, or why it did not change, for the user
+    Q_INVOKABLE QString setReverseDrive(bool reverse);
+    bool reverseDrive() const;
 
     qreal getInitialGCSPressure() const { return _initialGCSPressure; }
     qreal getInitialGCSTemperature() const { return _initialGCSTemperature; }
@@ -773,6 +782,7 @@ public slots:
 
 signals:
     void localRcControlChanged          ();
+    void reverseDriveChanged            ();
     void coordinateChanged              (QGeoCoordinate coordinate);
     void mavlinkMessageReceived         (const mavlink_message_t& message);
     void homePositionChanged            (const QGeoCoordinate& homePosition);

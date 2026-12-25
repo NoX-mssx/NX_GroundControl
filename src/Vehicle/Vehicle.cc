@@ -281,6 +281,8 @@ void Vehicle::_commonInit(LinkInterface* link)
     _localRcReleaseTimer->setInterval(1000);
     (void) connect(_localRcReleaseTimer, &QTimer::timeout, this, &Vehicle::_sendRcRelease);
     _restoreLocalRc();
+    // The direction is kept by the links
+    (void) connect(_vehicleLinkManager, &VehicleLinkManager::primaryLinkChanged, this, &Vehicle::reverseDriveChanged);
 
     connect(_standardModes, &StandardModes::modesUpdated, this, &Vehicle::flightModesChanged);
     // Re-emit flightModeChanged after available modes mapping updates so UI refreshes
@@ -1532,6 +1534,46 @@ void Vehicle::_localRcResumed()
     _localRcReleaseTimer->stop();
     qCInfo(VehicleLog) << "TX12 sticks centred: control back to the TX12";
     emit localRcControlChanged();
+}
+
+bool Vehicle::reverseDrive() const
+{
+    const SharedLinkInterfacePtr sharedLink = _vehicleLinkManager ? _vehicleLinkManager->primaryLink().lock() : nullptr;
+    return sharedLink && sharedLink->linkConfiguration() &&
+           (sharedLink->linkConfiguration()->reverseDrive() != ReverseDrive::Off);
+}
+
+QString Vehicle::setReverseDrive(bool reverse)
+{
+    if (reverse == reverseDrive()) {
+        return QString();
+    }
+    const SharedLinkInterfacePtr sharedLink = _vehicleLinkManager->primaryLink().lock();
+    if (!sharedLink || !sharedLink->linkConfiguration()) {
+        return tr("Reverse: the vehicle is not connected.");
+    }
+    if (armed()) {
+        return tr("Reverse: disarm the vehicle to switch it.");
+    }
+
+    int mode = ReverseDrive::Off;
+    if (reverse) {
+        // Whether the autopilot swaps the turning direction while backing up. The UDP RC stream's vehicles and other
+        // autopilots have no such parameter and do not.
+        const QString parameter = QString::fromLatin1(ReverseDrive::kSteerTypeParameter);
+        if (_parameterManager->parameterExists(ParameterManager::defaultComponentId, parameter)) {
+            mode = ReverseDrive::modeForSteerType(
+                _parameterManager->getParameter(ParameterManager::defaultComponentId, parameter)->rawValue().toInt());
+        } else if (apmFirmware() && !UdpRcManager::controlsLink(sharedLink->linkConfiguration().get())) {
+            return tr("Reverse: the vehicle's parameter %1 has not been read yet, try again later.").arg(parameter);
+        } else {
+            mode = ReverseDrive::Throttle;
+        }
+    }
+    _vehicleLinkManager->setReverseDrive(mode);
+    qCInfo(VehicleLog) << "Reverse drive mode" << mode;
+    emit reverseDriveChanged();
+    return QString();
 }
 
 void Vehicle::_sendRcRelease()
@@ -3234,6 +3276,9 @@ void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, flo
             (void) QMetaObject::invokeMethod(this, &Vehicle::_localRcResumed, Qt::QueuedConnection);
         }
     }
+
+    // NX: rear end first
+    ReverseDrive::apply(sharedLink->linkConfiguration()->reverseDrive(), roll, thrust);
 
     mavlink_message_t message;
 

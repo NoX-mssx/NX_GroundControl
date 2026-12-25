@@ -7927,6 +7927,11 @@ VTOL</translation>
       <source>Microphone: no camera of this vehicle model has a microphone</source>
       <translation>Мікрофон: у жодної камери цієї моделі борту не увімкнено мікрофон</translation>
     </message>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Reverse</source>
+      <translation>Реверс</translation>
+    </message>
   </context>
   <context>
     <name>FlyViewGripperButton</name>
@@ -23080,6 +23085,21 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location filename="../src/Vehicle/Vehicle.cc" line="2243" />
       <source>Bootloader flash succeeded</source>
       <translation>Прошивку завантажувача успішно записано</translation>
+    </message>
+    <message>
+      <location filename="../src/Vehicle/Vehicle.cc" line="1" />
+      <source>Reverse: the vehicle is not connected.</source>
+      <translation>Реверс: борт не підключено.</translation>
+    </message>
+    <message>
+      <location filename="../src/Vehicle/Vehicle.cc" line="1" />
+      <source>Reverse: disarm the vehicle to switch it.</source>
+      <translation>Реверс: щоб перемкнути, потрібен дизарм.</translation>
+    </message>
+    <message>
+      <location filename="../src/Vehicle/Vehicle.cc" line="1" />
+      <source>Reverse: the vehicle's parameter %1 has not been read yet, try again later.</source>
+      <translation>Реверс: параметр борта %1 ще не прочитано, спробуйте пізніше.</translation>
     </message>
   </context>
   <context>

@@ -185,6 +185,11 @@ void VehicleLinkManager::_addLink(LinkInterface *link)
 
     link->addVehicleReference();
 
+    // NX: a further link of the vehicle takes over the direction it is driven in
+    if (!_rgLinkInfo.isEmpty()) {
+        link->linkConfiguration()->setReverseDrive(_rgLinkInfo.first().link->linkConfiguration()->reverseDrive());
+    }
+
     LinkInfo_t linkInfo;
     linkInfo.link = sharedLink;
     if (!link->linkConfiguration()->isHighLatency()) {
@@ -349,6 +354,16 @@ void VehicleLinkManager::suppressReconnect()
         const SharedLinkConfigurationPtr config = linkInfo.link ? linkInfo.link->linkConfiguration() : nullptr;
         if (config) {
             config->setSuppressAutoReconnect(true);
+        }
+    }
+}
+
+void VehicleLinkManager::setReverseDrive(int mode)
+{
+    for (const LinkInfo_t &linkInfo : std::as_const(_rgLinkInfo)) {
+        const SharedLinkConfigurationPtr config = linkInfo.link ? linkInfo.link->linkConfiguration() : nullptr;
+        if (config) {
+            config->setReverseDrive(mode);
         }
     }
 }

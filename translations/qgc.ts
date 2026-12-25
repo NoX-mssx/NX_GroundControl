@@ -7901,6 +7901,11 @@ VTOL</source>
       <source>Microphone: no camera of this vehicle model has a microphone</source>
       <translation type="unfinished" />
     </message>
+    <message>
+      <location filename="../src/FlyView/FlyViewCustomLayer.qml" line="1" />
+      <source>Reverse</source>
+      <translation type="unfinished" />
+    </message>
   </context>
 <context>
     <name>FlyViewGripperButton</name>
@@ -13349,7 +13354,7 @@ VTOL</source>
         <source>Additional errors received</source>
         <translation type="unfinished"></translation>
     </message>
-</context>
+  </context>
 <context>
     <name>MapProviderSettings</name>
     <message>
@@ -22957,7 +22962,22 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <source>Bootloader flash succeeded</source>
         <translation type="unfinished"></translation>
     </message>
-</context>
+    <message>
+      <location filename="../src/Vehicle/Vehicle.cc" line="1" />
+      <source>Reverse: the vehicle is not connected.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Vehicle/Vehicle.cc" line="1" />
+      <source>Reverse: disarm the vehicle to switch it.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/Vehicle/Vehicle.cc" line="1" />
+      <source>Reverse: the vehicle's parameter %1 has not been read yet, try again later.</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 <context>
     <name>Vehicle Class</name>
     <message>

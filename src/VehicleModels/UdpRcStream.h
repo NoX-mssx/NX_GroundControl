@@ -46,6 +46,7 @@ struct UdpRcSettings
     int armChannel = 8;
     quint16 armValue = 992;
     quint16 disarmValue = 173;
+    int reverse = 0;  ///< a ReverseDrive::Mode, of the link rather than of the model
 
     static UdpRcSettings fromModel(const QVariantMap& rcControl);
     QVariantMap toModel() const;

@@ -3,6 +3,7 @@
 #include <QtTest/QTest>
 #include <cmath>
 
+#include "ReverseDrive.h"
 #include "UdpRcStream.h"
 
 namespace {
@@ -178,6 +179,67 @@ void UdpRcLogicTest::_throttleScaleTest()
         now += kFrame;
     }
     QCOMPARE(output.channels[0], UdpRcLogic::toCrsf(0.15));
+}
+
+void UdpRcLogicTest::_reverseTest()
+{
+    // What ArduRover makes of the sticks (Mode::get_pilot_input) with its dead zone: movement and turning, clockwise
+    // positive. Rear end first, forward on the stick has to move backward and the turns have to be the ones the
+    // driver gets front first.
+    struct Motion
+    {
+        double move;
+        double turn;
+    };
+
+    const auto rover = [](int steerType, double steer, double throttle) {
+        throttle = (std::abs(throttle) < 0.06) ? 0.0 : throttle;
+        steer = (std::abs(steer) < 0.06) ? 0.0 : steer;
+        if (steerType == 1) {
+            return Motion{(steer + throttle) / 2.0, (steer - throttle) / 2.0};
+        }
+        return Motion{throttle, ((steerType != 3) && (throttle < 0.0)) ? -steer : steer};
+    };
+    for (const int steerType : {0, 1, 2, 3}) {
+        for (const double steer : {-1.0, -0.4, 0.0, 0.4, 1.0}) {
+            for (const double throttle : {-1.0, -0.3, -0.07, -0.03, 0.0, 0.03, 0.07, 0.3, 1.0}) {
+                const Motion front = rover(steerType, steer, throttle);
+                double sentSteer = steer;
+                double sentThrottle = throttle;
+                ReverseDrive::apply(ReverseDrive::modeForSteerType(steerType), sentSteer, sentThrottle);
+                const Motion rear = rover(steerType, sentSteer, sentThrottle);
+                // Close to rest a throttle may be sent as none
+                if ((steerType == 1) || (std::abs(throttle) >= ReverseDrive::kThrottleRest)) {
+                    QCOMPARE(rear.move, -front.move);
+                    QCOMPARE(rear.turn, front.turn);
+                } else {
+                    QVERIFY(std::abs(rear.move) <= std::abs(throttle));
+                    QCOMPARE(std::abs(rear.turn), std::abs(steer));
+                }
+            }
+        }
+        double steer = 0.5;
+        double throttle = 0.5;
+        ReverseDrive::apply(ReverseDrive::Off, steer, throttle);
+        QCOMPARE(steer, 0.5);
+        QCOMPARE(throttle, 0.5);
+    }
+
+    // In the stream: the throttle channel mirrored, the steering channel as it was, nothing before the throttle is
+    // centred again, and disarmed by the change
+    UdpRcLogic logic;
+    double now = 0;
+    (void) runFrames(logic, joystick(1, 0, 0, -1), now, 5);
+    UdpRcSettings settings;
+    settings.reverse = ReverseDrive::Throttle;
+    logic.setSettings(settings);
+    UdpRcLogic::Output output = runFrames(logic, joystick(1, kFullForward, 0, -1), now, 50);
+    QCOMPARE(output.channels[0], quint16(992));
+    (void) runFrames(logic, joystick(1, 0, 0, -1), now, 5);
+    output = runFrames(logic, joystick(1, kFullForward, 0, -1), now, 50);
+    QCOMPARE(output.channels[0], quint16(746));
+    output = runFrames(logic, joystick(1, 0, kFullForward, -1), now, 50);
+    QVERIFY(output.channels[1] > 992);
 }
 
 void UdpRcLogicTest::_armGuardTest()

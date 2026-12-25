@@ -1139,6 +1139,20 @@ Item {
             anchors.centerIn:   parent
             spacing:            ScreenTools.defaultFontPixelHeight / 2
 
+            // Drives the vehicle rear end first. Switched only while it is disarmed; off again with the link.
+            QGCCheckBoxSlider {
+                text:       qsTr("Reverse")
+                enabled:    _root._activeVehicle !== null
+                checked:    _root._activeVehicle !== null && _root._activeVehicle.reverseDrive
+                onClicked: {
+                    const problem = _root._activeVehicle.setReverseDrive(checked)
+                    checked = Qt.binding(() => _root._activeVehicle !== null && _root._activeVehicle.reverseDrive)
+                    if (problem !== "") {
+                        mainWindow.addVehicleNotice(problem, 1, false)
+                    }
+                }
+            }
+
             Repeater {
                 model: _root._cameraStates
 

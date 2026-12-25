@@ -16,6 +16,7 @@ private slots:
     void _joystickLossTest();
     void _slewTest();
     void _throttleScaleTest();
+    void _reverseTest();
     void _armGuardTest();
     void _settingsTest();
     void _screenArmTest();

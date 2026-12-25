@@ -145,7 +145,9 @@ UdpRcSettings UdpRcManager::_settingsFor(const LinkConfiguration* config) const
         return UdpRcSettings();
     }
     const QVariantMap model = models->modelForLink(config->vehicleModel(), config->room());
-    return UdpRcSettings::fromModel(model.value(QStringLiteral("rcControl")).toMap());
+    UdpRcSettings settings = UdpRcSettings::fromModel(model.value(QStringLiteral("rcControl")).toMap());
+    settings.reverse = config->reverseDrive();
+    return settings;
 }
 
 QHostAddress UdpRcManager::_targetFor(const LinkConfiguration* config, const UdpRcSettings& settings)

@@ -11,6 +11,7 @@
 #include "LinkQualityMonitor.h"
 #include "QGCLoggingCategory.h"
 #include "RcJoystickFeed.h"
+#include "ReverseDrive.h"
 
 #ifdef Q_OS_WIN
 // windows.h first: timeapi.h needs its types
@@ -223,7 +224,7 @@ void UdpRcLogic::setSettings(const UdpRcSettings& settings)
         (settings.invertThrottle != _settings.invertThrottle) || (settings.invertSteer != _settings.invertSteer) ||
         (settings.throttleChannel != _settings.throttleChannel) || (settings.steerChannel != _settings.steerChannel) ||
         (settings.armAxis != _settings.armAxis) || (settings.armThreshold != _settings.armThreshold) ||
-        (settings.armChannel != _settings.armChannel);
+        (settings.armChannel != _settings.armChannel) || (settings.reverse != _settings.reverse);
     _settings = settings;
     if (controlsChanged) {
         _throttleOk = false;
@@ -326,11 +327,14 @@ UdpRcLogic::Output UdpRcLogic::step(const Input& input, double nowSeconds, doubl
     _steer = slewTo(_steer, targetSteer, step);
     _lastFrame = nowSeconds;
 
-    output.channels = _build(_throttle, _steer, _armed, output.armGuard);
+    double throttle = _throttle;
+    double steer = _steer;
+    ReverseDrive::apply(_settings.reverse, steer, throttle);
+    output.channels = _build(throttle, steer, _armed, output.armGuard);
     output.armed = _armed && !output.armGuard;
     output.throttleCentered = _throttleOk;
-    output.throttle = _throttle;
-    output.steer = _steer;
+    output.throttle = throttle;
+    output.steer = steer;
     return output;
 }
 
