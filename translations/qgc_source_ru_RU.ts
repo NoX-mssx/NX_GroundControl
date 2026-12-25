@@ -15181,6 +15181,11 @@ Do you wish to proceed?</source>
       <source>The network connects with the link and disconnects when it closes. Networks are added in VPN -&gt; NetBird.</source>
       <translation>Сеть подключается вместе с линком и отключается вместе с ним. Сети добавляются во вкладке VPN, раздел NetBird.</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/NxLinksSettings.qml" line="1" />
+      <source>Vehicle router (10.30.1.101) or its name in the VPN</source>
+      <translation>Роутер борта (10.30.1.101) или его имя в VPN</translation>
+    </message>
   </context>
   <context>
     <name>OfflineMapEditor</name>

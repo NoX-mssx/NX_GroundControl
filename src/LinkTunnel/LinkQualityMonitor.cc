@@ -15,6 +15,8 @@
 #include <QtCore/QTextStream>
 #include <QtCore/QVariantMap>
 #include <QtCore/QThread>
+#include <QtNetwork/QHostAddress>
+#include <QtNetwork/QHostInfo>
 
 #include <algorithm>
 #include <cmath>
@@ -83,6 +85,13 @@ void LinkQualityMonitor::_updateConfiguration()
     }
 
     const bool changed = (pingAddress != _pingAddress) || (throttleLimitEnabled != _throttleLimitEnabled);
+    if (pingAddress != _pingAddress) {
+        if (_lookupId != -1) {
+            QHostInfo::abortHostLookup(_lookupId);
+            _lookupId = -1;
+        }
+        _pingTarget = QHostAddress(pingAddress).isNull() ? QString() : pingAddress;
+    }
     _pingAddress = pingAddress;
     _throttleLimitEnabled = throttleLimitEnabled;
     if (!changed) {
@@ -211,14 +220,19 @@ void LinkQualityMonitor::_sendPing()
     if (_pingInFlight || _pingAddress.isEmpty()) {
         return;
     }
+    if (_pingTarget.isEmpty()) {
+        _lookUpTarget();
+        return;
+    }
     _pingInFlight = true;
 
     const QString address = _pingAddress;
+    const QString target = _pingTarget;
     const QPointer<LinkQualityMonitor> self(this);
     // The blocking echo runs on a worker thread; the result is handed back on the application thread,
     // which is also the only place the monitor pointer is touched.
-    QThread *const thread = QThread::create([self, address]() {
-        const int roundTripMs = IcmpPing::ping(address, kPingTimeoutMs);
+    QThread *const thread = QThread::create([self, address, target]() {
+        const int roundTripMs = IcmpPing::ping(target, kPingTimeoutMs);
         (void) QMetaObject::invokeMethod(QCoreApplication::instance(), [self, address, roundTripMs]() {
             if (self) {
                 self->_pingFinished(address, roundTripMs);
@@ -227,6 +241,35 @@ void LinkQualityMonitor::_sendPing()
     });
     (void) connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     thread->start();
+}
+
+/// Finds the IP address behind the name to ping, without holding up the pings to the one known so far
+void LinkQualityMonitor::_lookUpTarget()
+{
+    if (_lookupId != -1) {
+        return;
+    }
+    const QString address = _pingAddress;
+    _lookupId = QHostInfo::lookupHost(address, this, [this, address](const QHostInfo &info) {
+        _lookupId = -1;
+        const QList<QHostAddress> found = info.addresses();
+        const auto ipv4 = std::find_if(found.cbegin(), found.cend(), [](const QHostAddress &candidate) {
+            return candidate.protocol() == QHostAddress::IPv4Protocol;
+        });
+        if (ipv4 != found.cend()) {
+            const bool first = _pingTarget.isEmpty();
+            if (_pingTarget != ipv4->toString()) {
+                _pingTarget = ipv4->toString();
+                qCWarning(LinkQualityMonitorLog).noquote() << "Pinging" << address << "at" << _pingTarget;
+            }
+            if (first) {
+                _sendPing();
+            }
+        } else if (_pingTarget.isEmpty()) {
+            // Counts as a ping without a reply; the next one looks the name up again
+            _pingFinished(address, -1);
+        }
+    });
 }
 
 void LinkQualityMonitor::_pingFinished(const QString &address, int roundTripMs)
@@ -254,6 +297,10 @@ void LinkQualityMonitor::_pingFinished(const QString &address, int roundTripMs)
     int consecutiveLost = 0;
     for (auto it = _samples.crbegin(); (it != _samples.crend()) && (*it < 0); ++it) {
         consecutiveLost++;
+    }
+    // The vehicle may have come back with another address in its VPN
+    if ((consecutiveLost >= kLostPingCutoff) && !_pingTarget.isEmpty() && (_pingTarget != _pingAddress)) {
+        _lookUpTarget();
     }
 
     const int pingMs = ((received == 0) || (consecutiveLost >= kLostPingCutoff)) ? -1 : (total / received);

@@ -24,7 +24,7 @@ class LinkQualityMonitor : public QObject
     QML_SINGLETON
     /// true when the active link has a ping address configured
     Q_PROPERTY(bool monitoring          READ monitoring         NOTIFY configurationChanged)
-    /// Address being pinged (the vehicle's router), empty when not monitoring
+    /// Address being pinged (the vehicle's router, or the vehicle's name in its VPN), empty when not monitoring
     Q_PROPERTY(QString pingAddress      READ pingAddress        NOTIFY configurationChanged)
     /// Averaged round trip time in milliseconds, -1 while there is no reply
     Q_PROPERTY(int  pingMs              READ pingMs             NOTIFY pingChanged)
@@ -58,6 +58,7 @@ private slots:
     void _activeVehicleChanged(Vehicle *vehicle);
     void _updateConfiguration();
     void _sendPing();
+    void _lookUpTarget();
     void _pingFinished(const QString &address, int roundTripMs);
     void _rampThrottle();
 
@@ -73,6 +74,8 @@ private:
     QTimer _rampTimer;
 
     QString _pingAddress;
+    QString _pingTarget;            ///< IP address of _pingAddress, empty until a name was looked up
+    int _lookupId = -1;             ///< Name lookup in progress, -1 when none
     bool _throttleLimitEnabled = false;
     int _pingThreshold1Ms = 0;
     int _throttlePercent1 = 100;

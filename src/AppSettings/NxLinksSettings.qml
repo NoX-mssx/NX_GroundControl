@@ -1014,7 +1014,7 @@ Rectangle {
                             QGCTextField {
                                 Layout.fillWidth:   true
                                 text:               root.editingConfig.pingAddress
-                                placeholderText:    qsTr("Vehicle router, e.g. 10.30.1.101")
+                                placeholderText:    qsTr("Vehicle router (10.30.1.101) or its name in the VPN")
                                 onTextEdited:       root.editingConfig.pingAddress = text.trim()
                             }
                         }
