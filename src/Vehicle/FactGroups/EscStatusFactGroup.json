@@ -28,7 +28,7 @@
     "name":             "voltage",
     "shortDesc":        "Voltage",
     "type":             "float",
-    "decimalPlaces":    2,
+    "decimalPlaces":    1,
     "default":          null,
     "units":            "V"
 },

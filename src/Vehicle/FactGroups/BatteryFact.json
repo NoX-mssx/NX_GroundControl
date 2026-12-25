@@ -28,7 +28,7 @@
     "name":             "voltage",
     "shortDesc":        "Voltage",
     "type":             "double",
-    "decimalPlaces":    2,
+    "decimalPlaces":    1,
     "units":            "v"
 },
 {
