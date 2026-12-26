@@ -24455,6 +24455,26 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Trust a self-signed certificate (WebRTC over https)</source>
       <translation>Довіряти самопідписаному сертифікату (WebRTC по https)</translation>
     </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed by RC</source>
+      <translation>Швидкість по РС</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Top speed, km/h</source>
+      <translation>Максимальна швидкість, км/год</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed: enter the top speed of the vehicle in km/h, or choose By GPS.</source>
+      <translation>Швидкість: вкажіть максимальну швидкість борта в км/год або виберіть «За GPS».</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>An estimate from the throttle channel: the top speed at full throttle, half of it at half throttle, 0 while disarmed or in Hold. It does not see slopes, mud or spinning wheels.</source>
+      <translation>Приблизний розрахунок за каналом газу: повний газ — максимальна швидкість, половина газу — половина, у дизармі та в Hold — 0. Підйомів, багна й пробуксовування він не бачить.</translation>
+    </message>
   </context>
   <context>
     <name>VehicleRotationCal</name>

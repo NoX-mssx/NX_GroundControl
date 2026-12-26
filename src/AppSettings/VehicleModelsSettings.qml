@@ -89,9 +89,9 @@ Rectangle {
         return { enabled: false, leftEsc: 1, rightEsc: 2, showTemperature: true, tempWarn: 0, tempCrit: 0, currentWarn: 0, currentCrit: 0 }
     }
 
-    // Speed on the main screen from GPS, or from the motor revolutions by the vehicle's speed profile
+    // Speed on the main screen from GPS, from the motor revolutions by the vehicle's speed profile, or from the throttle
     function _blankSpeed() {
-        return { source: "gps", profileName: "", kmhPer1000Rpm: 0 }
+        return { source: "gps", profileName: "", kmhPer1000Rpm: 0, maxKmh: 0 }
     }
 
     function _blankCamera() {
@@ -136,6 +136,10 @@ Rectangle {
         }
         if (_edit.speed && _edit.speed.source === "motors" && !(_edit.speed.kmhPer1000Rpm > 0)) {
             _errorText = qsTr("Speed: enter the km/h at 1000 motor rpm of the speed profile, or choose By GPS.")
+            return
+        }
+        if (_edit.speed && _edit.speed.source === "rc" && !(_edit.speed.maxKmh > 0)) {
+            _errorText = qsTr("Speed: enter the top speed of the vehicle in km/h, or choose By GPS.")
             return
         }
         _errorText = VehicleModelManager.saveModel(_originalName, _edit)
@@ -1480,7 +1484,9 @@ Rectangle {
                     property var speed: root._edit.speed || root._blankSpeed()
                     // Field edits change the object in place, which bindings do not see; counting them re-checks
                     property int  edits:        0
-                    readonly property bool fromMotors:      { edits; return speed.source === "motors" }
+                    readonly property var  sources:         [ "gps", "motors", "rc" ]
+                    readonly property int  sourceIndex:     { edits; return Math.max(0, sources.indexOf(speed.source)) }
+                    readonly property bool fromRc:          sources[sourceIndex] === "rc"
                     readonly property string profileLabel:  { edits; return speed.profileName ? speed.profileName : qsTr("Vehicle speed profile") }
 
                     GridLayout {
@@ -1491,20 +1497,41 @@ Rectangle {
                         QGCLabel { text: qsTr("Speed source") }
                         QGCComboBox {
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 28
-                            model:                  [ qsTr("By GPS"), speedGroup.profileLabel ]
-                            currentIndex:           speedGroup.fromMotors ? 1 : 0
+                            model:                  [ qsTr("By GPS"), speedGroup.profileLabel, qsTr("Speed by RC") ]
+                            currentIndex:           speedGroup.sourceIndex
                             // Renaming the profile replaces the list, which resets the choice shown
-                            onModelChanged:         currentIndex = Qt.binding(function() { return speedGroup.fromMotors ? 1 : 0 })
+                            onModelChanged:         currentIndex = Qt.binding(function() { return speedGroup.sourceIndex })
                             onActivated: (sourceIndex) => {
                                 root._edit.speed = speedGroup.speed
-                                root._edit.speed.source = (sourceIndex === 1) ? "motors" : "gps"
+                                root._edit.speed.source = speedGroup.sources[sourceIndex]
                                 root._refresh()
                             }
                         }
 
-                        QGCLabel { text: qsTr("Profile name") }
+                        QGCLabel {
+                            text:       qsTr("Top speed, km/h")
+                            visible:    speedGroup.fromRc
+                        }
+                        QGCTextField {
+                            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
+                            visible:                speedGroup.fromRc
+                            text:                   speedGroup.speed.maxKmh > 0 ? String(speedGroup.speed.maxKmh) : ""
+                            placeholderText:        qsTr("not set")
+                            validator:              RegularExpressionValidator { regularExpression: /^[0-9]{0,3}([.,][0-9]?)?$/ }
+                            onTextEdited: {
+                                const value = parseFloat(text.replace(",", "."))
+                                speedGroup.speed.maxKmh = (isNaN(value) || value < 0) ? 0 : value
+                                speedGroup.edits++
+                            }
+                        }
+
+                        QGCLabel {
+                            text:       qsTr("Profile name")
+                            visible:    !speedGroup.fromRc
+                        }
                         QGCTextField {
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 28
+                            visible:                !speedGroup.fromRc
                             text:                   speedGroup.speed.profileName || ""
                             placeholderText:        qsTr("e.g. the vehicle type")
                             onTextEdited: {
@@ -1513,9 +1540,13 @@ Rectangle {
                             }
                         }
 
-                        QGCLabel { text: qsTr("km/h at 1000 motor rpm") }
+                        QGCLabel {
+                            text:       qsTr("km/h at 1000 motor rpm")
+                            visible:    !speedGroup.fromRc
+                        }
                         QGCTextField {
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
+                            visible:                !speedGroup.fromRc
                             text:                   speedGroup.speed.kmhPer1000Rpm > 0 ? String(speedGroup.speed.kmhPer1000Rpm) : ""
                             placeholderText:        qsTr("not set")
                             validator:              RegularExpressionValidator { regularExpression: /^[0-9]{0,4}([.,][0-9]{0,3})?$/ }
@@ -1532,7 +1563,9 @@ Rectangle {
                         wrapMode:           Text.WordWrap
                         font.pointSize:     ScreenTools.smallFontPointSize
                         color:              qgcPal.colorGrey
-                        text:               qsTr("The speed is the average of the motors that report revolutions. To find the number: on a trip with good GPS, the GPS speed in km/h x 1000 / the motor rpm.")
+                        text:               speedGroup.fromRc
+                                                ? qsTr("An estimate from the throttle channel: the top speed at full throttle, half of it at half throttle, 0 while disarmed or in Hold. It does not see slopes, mud or spinning wheels.")
+                                                : qsTr("The speed is the average of the motors that report revolutions. To find the number: on a trip with good GPS, the GPS speed in km/h x 1000 / the motor rpm.")
                     }
                 }
 

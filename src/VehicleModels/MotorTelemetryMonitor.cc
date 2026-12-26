@@ -1,9 +1,25 @@
 #include "MotorTelemetryMonitor.h"
-#include "MultiVehicleManager.h"
-#include "Vehicle.h"
 
 #include <algorithm>
 #include <cstdlib>
+
+#include "Fact.h"
+#include "MultiVehicleManager.h"
+#include "ParameterManager.h"
+#include "Vehicle.h"
+
+namespace {
+
+int parameterValue(Vehicle* vehicle, const QString& name, int otherwise)
+{
+    ParameterManager* const parameters = vehicle ? vehicle->parameterManager() : nullptr;
+    if (!parameters || !parameters->parameterExists(ParameterManager::defaultComponentId, name)) {
+        return otherwise;
+    }
+    return parameters->getParameter(ParameterManager::defaultComponentId, name)->rawValue().toInt();
+}
+
+}  // namespace
 
 MotorTelemetryMonitor::MotorTelemetryMonitor(QObject *parent)
     : QObject(parent)
@@ -42,6 +58,7 @@ void MotorTelemetryMonitor::_activeVehicleChanged(Vehicle *vehicle)
     _vehicle = vehicle;
     _vehicleAt = _clock.elapsed();
     _escs.clear();
+    _throttleAt = -1;
     _sides[0] = Side();
     _sides[1] = Side();
 
@@ -166,11 +183,62 @@ void MotorTelemetryMonitor::_messageReceived(const mavlink_message_t &message)
         }
         break;
     }
+    case MAVLINK_MSG_ID_RC_CHANNELS: {
+        mavlink_rc_channels_t channels{};
+        mavlink_msg_rc_channels_decode(&message, &channels);
+        const uint16_t values[] = {
+            channels.chan1_raw,  channels.chan2_raw,  channels.chan3_raw,  channels.chan4_raw,  channels.chan5_raw,
+            channels.chan6_raw,  channels.chan7_raw,  channels.chan8_raw,  channels.chan9_raw,  channels.chan10_raw,
+            channels.chan11_raw, channels.chan12_raw, channels.chan13_raw, channels.chan14_raw, channels.chan15_raw,
+            channels.chan16_raw, channels.chan17_raw, channels.chan18_raw,
+        };
+        const int channel = parameterValue(_vehicle, QStringLiteral("RCMAP_THROTTLE"), 3);
+        if ((channel >= 1) && (channel <= static_cast<int>(std::size(values)))) {
+            const uint16_t value = values[channel - 1];
+            // 0 and the largest value: the autopilot has nothing on this channel
+            if ((value != 0) && (value != UINT16_MAX)) {
+                _throttlePwm = value;
+                _throttleAt = now;
+            }
+        }
+        _updateThrottleShare();
+        return;
+    }
     default:
         return;
     }
 
     _evaluate();
+}
+
+double MotorTelemetryMonitor::shareOfStroke(int pwm, int min, int trim, int max, int deadZone)
+{
+    const int beyond = std::abs(pwm - trim) - deadZone;
+    const int stroke = ((pwm > trim) ? (max - trim) : (trim - min)) - deadZone;
+    if ((beyond <= 0) || (stroke <= 0)) {
+        return 0.0;
+    }
+    return std::min(1.0, static_cast<double>(beyond) / stroke);
+}
+
+void MotorTelemetryMonitor::_updateThrottleShare()
+{
+    double share = -1;
+    if (_vehicle && _fresh(_throttleAt)) {
+        share = 0;
+        if (_vehicle->armed() && (_vehicle->flightMode() != _vehicle->pauseFlightMode())) {
+            const QString prefix =
+                QStringLiteral("RC%1_").arg(parameterValue(_vehicle, QStringLiteral("RCMAP_THROTTLE"), 3));
+            share = shareOfStroke(_throttlePwm, parameterValue(_vehicle, prefix + QStringLiteral("MIN"), 1000),
+                                  parameterValue(_vehicle, prefix + QStringLiteral("TRIM"), 1500),
+                                  parameterValue(_vehicle, prefix + QStringLiteral("MAX"), 2000),
+                                  parameterValue(_vehicle, prefix + QStringLiteral("DZ"), 30));
+        }
+    }
+    if (share != _throttleShare) {
+        _throttleShare = share;
+        emit throttleShareChanged();
+    }
 }
 
 int MotorTelemetryMonitor::_levelWithHysteresis(double value, double warn, double crit, double hysteresis, int previous)
@@ -194,6 +262,8 @@ int MotorTelemetryMonitor::_levelWithHysteresis(double value, double warn, doubl
 
 void MotorTelemetryMonitor::_evaluate()
 {
+    _updateThrottleShare();
+
     // The revolutions for the speed from the motors, from every controller that reports. A slot of the message with no
     // controller behind it (no voltage, current or revolutions) is left out, so two motors are not averaged with zeros.
     double rpmSum = 0;

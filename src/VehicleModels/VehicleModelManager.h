@@ -27,7 +27,7 @@ Q_DECLARE_LOGGING_CATEGORY(VehicleModelManagerLog)
 ///             buttons: [{ name, onName, mode, resetOnDisarm, restoreOnArm, functions: [{ channel, kind: "pwm"|"gpio", value }] }],
 ///             motorTelemetry: { enabled, leftEsc, rightEsc, showTemperature, tempWarn, tempCrit, currentWarn, currentCrit },
 ///             battery: { enabled, emptyVoltage, fullVoltage },
-///             speed: { source: "gps"|"motors", profileName, kmhPer1000Rpm } }
+///             speed: { source: "gps"|"motors"|"rc", profileName, kmhPer1000Rpm, maxKmh } }
 ///
 /// resetOnDisarm: when the vehicle disarms, the button's PWM outputs go to 1000 and its relays to 0, and the button
 /// shows that (off, or the value of 1000 of a several-value button). restoreOnArm: when it arms again, a switch or
@@ -42,7 +42,8 @@ Q_DECLARE_LOGGING_CATEGORY(VehicleModelManagerLog)
 ///
 /// speed is the vehicle's speed profile: with source "motors" the speed on the main screen is worked out from the motor
 /// revolutions of the ESC telemetry (kmhPer1000Rpm km/h at 1000 rpm) instead of taken from GPS, which can be jammed
-/// or spoofed. profileName is only what the choice is called (e.g. the vehicle type).
+/// or spoofed. profileName is only what the choice is called (e.g. the vehicle type). With source "rc" it is estimated
+/// from the throttle channel: maxKmh at full throttle, in proportion below, for a vehicle that reports neither.
 ///
 /// room is the room scope the model belongs to (see RoomScope): the lists and the editor show the models of the
 /// current scope only, and names are unique within a scope.

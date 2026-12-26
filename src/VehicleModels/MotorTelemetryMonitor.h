@@ -44,6 +44,9 @@ class MotorTelemetryMonitor : public QObject
     /// Motor revolutions per minute for the speed from the motors (the speed profile of a vehicle model): the average
     /// of every controller that reports, whatever the model shows; -1 while none reports
     Q_PROPERTY(double       wheelRpm    READ wheelRpm   NOTIFY wheelRpmChanged)
+    /// Throttle the autopilot receives, 0 to 1 of its full stroke either way, for the speed by RC of a vehicle model.
+    /// 0 while disarmed or in Hold, when it does not drive the motors; -1 while the RC channels are not reported
+    Q_PROPERTY(double throttleShare READ throttleShare NOTIFY throttleShareChanged)
 
 public:
     explicit MotorTelemetryMonitor(QObject *parent = nullptr);
@@ -58,10 +61,16 @@ public:
     bool showTemperature() const { return _config.value(QStringLiteral("showTemperature"), true).toBool(); }
     double wheelRpm() const { return _wheelRpm; }
 
+    double throttleShare() const { return _throttleShare; }
+
+    /// Share of the full stroke of an RC channel, 0 to 1 to either side of its trim, as ArduPilot scales it
+    static double shareOfStroke(int pwm, int min, int trim, int max, int deadZone);
+
 signals:
     void configChanged();
     void stateChanged();
     void wheelRpmChanged();
+    void throttleShareChanged();
     /// A controller reported more errors than before; @p side "left" or "right"
     void errorCountIncreased(const QString &side, int added, int total);
 
@@ -94,6 +103,7 @@ private:
     bool _fresh(qint64 at) const;
     void _setTemperature(int index, double celsius);
     void _setErrorCount(int index, quint32 count);
+    void _updateThrottleShare();
     /// 0 left, 1 right, -1 neither, for the ESC at @p index
     int _sideOf(int index) const;
 
@@ -109,6 +119,9 @@ private:
     QVariantList _alerts;
     int _level = 0;
     double _wheelRpm = -1;
+    int _throttlePwm = 0;     ///< Last value of the throttle channel
+    qint64 _throttleAt = -1;  ///< _clock time of it; -1 never
+    double _throttleShare = -1;
 
     /// Telemetry comes every 0.1-1 s; a reading this old is not shown any more
     static constexpr qint64 kStaleMs = 4000;
