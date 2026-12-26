@@ -61,12 +61,12 @@ Scales scales(const QVariantList& buttons, const QHash<QString, int>& chosen, co
             continue;
         }
         const QVariantMap speed = speeds.at(chosenSpeed(i, button, chosen)).toMap();
-        limit(button.value(QStringLiteral("moveChannel")).toInt(), share(speed.value(QStringLiteral("percent"), 100)),
-              result.throttle);
-        if (button.value(QStringLiteral("turnLimited")).toBool()) {
-            limit(button.value(QStringLiteral("turnChannel")).toInt(),
-                  share(button.value(QStringLiteral("turnPercent"), 100)), result.roll);
-        }
+        const double move = share(speed.value(QStringLiteral("percent"), 100));
+        const double turn = button.value(QStringLiteral("turnLimited")).toBool()
+                                ? (move * share(button.value(QStringLiteral("turnPercent"), 100)))
+                                : move;
+        limit(button.value(QStringLiteral("moveChannel")).toInt(), move, result.throttle);
+        limit(button.value(QStringLiteral("turnChannel")).toInt(), turn, result.roll);
     }
     return result;
 }

@@ -24363,16 +24363,6 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Speeds (text on the button, share of the full stroke of the movement channel):</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>After connecting, the first speed is chosen. Without a limit the turn keeps its full stroke at every speed. The local HotRC remote is not limited.</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>Add Speed</source>
       <translation type="unfinished" />
     </message>
@@ -24389,6 +24379,16 @@ If a vehicle still has this key configured, you will no longer be able to commun
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>Button %1: add at least one speed, each from 1 to 100 %.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speeds (text on the button, share of the full stroke of both channels):</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>A speed limits movement and turning alike. The limit slows the turn further: at a speed of 70 % and a limit of 70 % the turn gets 49 %. After connecting, the first speed is chosen. The local HotRC remote is not limited.</source>
       <translation type="unfinished" />
     </message>
   </context>

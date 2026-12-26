@@ -24492,16 +24492,6 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Speeds (text on the button, share of the full stroke of the movement channel):</source>
-      <translation>Скорости (текст на кнопке и процент от максимума канала движения):</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>After connecting, the first speed is chosen. Without a limit the turn keeps its full stroke at every speed. The local HotRC remote is not limited.</source>
-      <translation>После подключения включена первая скорость. Без ограничения поворот на любой скорости работает на 100 %. На управление с HotRC не действует.</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>Add Speed</source>
       <translation>Добавить скорость</translation>
     </message>
@@ -24519,6 +24509,16 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>Button %1: add at least one speed, each from 1 to 100 %.</source>
       <translation>Кнопка %1: добавьте хотя бы одну скорость, каждая от 1 до 100 %.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speeds (text on the button, share of the full stroke of both channels):</source>
+      <translation>Скорости (текст на кнопке и процент от максимума обоих каналов):</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>A speed limits movement and turning alike. The limit slows the turn further: at a speed of 70 % and a limit of 70 % the turn gets 49 %. After connecting, the first speed is chosen. The local HotRC remote is not limited.</source>
+      <translation>Скорость одинаково ограничивает движение и поворот. «Ограничение» замедляет поворот ещё сильнее: при скорости 70 % и ограничении 70 % поворот получит 49 %. После подключения включена первая скорость. На управление с HotRC не действует.</translation>
     </message>
   </context>
   <context>

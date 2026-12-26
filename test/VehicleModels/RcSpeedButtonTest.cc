@@ -44,21 +44,21 @@ void RcSpeedButtonTest::_scalesTest()
                             {QStringLiteral("mode"), QStringLiteral("toggle")}};
     QHash<QString, int> chosen;
 
-    // Without a limit the turn keeps its full stroke
+    // Movement and turning alike
     QVariantList buttons{other, speedButton(false)};
     RcSpeedButton::Scales scales = RcSpeedButton::scales(buttons, chosen, kArduRover);
     QCOMPARE(scales.throttle, 0.3);
-    QCOMPARE(scales.roll, 1.0);
+    QCOMPARE(scales.roll, 0.3);
     QCOMPARE(scales.pitch, 1.0);
     QCOMPARE(scales.yaw, 1.0);
 
-    // With one it has that share at every speed
+    // With a limit the turn has that share of every speed
     buttons[1] = speedButton(true);
     for (const auto& [speed, share] : {std::pair(0, 0.3), std::pair(1, 0.6), std::pair(2, 1.0)}) {
         chosen.insert(RcSpeedButton::key(1, buttons.at(1).toMap()), speed);
         scales = RcSpeedButton::scales(buttons, chosen, kArduRover);
         QCOMPARE(scales.throttle, share);
-        QCOMPARE(scales.roll, 0.7);
+        QCOMPARE(scales.roll, share * 0.7);
     }
     QVERIFY(scales.undriven.isEmpty());
 
@@ -74,13 +74,13 @@ void RcSpeedButtonTest::_channelsTest()
     // Channels not known yet: the move channel is the throttle's, the turn channel the steering's
     RcSpeedButton::Scales scales = RcSpeedButton::scales(buttons, {}, RcSpeedButton::Channels());
     QCOMPARE(scales.throttle, 0.3);
-    QCOMPARE(scales.roll, 0.7);
+    QCOMPARE(scales.roll, 0.3 * 0.7);
     QVERIFY(scales.undriven.isEmpty());
 
     // Another order of the channels: the limit goes to the stick that drives the channel
     scales = RcSpeedButton::scales(buttons, {}, RcSpeedButton::Channels{3, 4, 2, 1});
     QCOMPARE(scales.roll, 0.3);
-    QCOMPARE(scales.yaw, 0.7);
+    QCOMPARE(scales.yaw, 0.3 * 0.7);
     QCOMPARE(scales.throttle, 1.0);
 
     // Channels no stick drives are told, not limited

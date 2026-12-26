@@ -94,7 +94,7 @@ Rectangle {
         return { source: "gps", kmhPer1000Rpm: 0, throttleChannel: 3, maxKmh: 0 }
     }
 
-    // A button with a segment per speed, each a share of the full stroke of the channel the vehicle drives on
+    // A button with a segment per speed, each a share of the full stroke of the channels the vehicle drives and turns on
     function _blankRcSpeed() {
         return { moveChannel: 3, turnChannel: 1, turnLimited: false, turnPercent: 70,
                  speeds: [ { name: "1", percent: 30 }, { name: "2", percent: 60 }, { name: "3", percent: 100 } ] }
@@ -1113,7 +1113,7 @@ Rectangle {
                             Layout.fillWidth:   true
                             wrapMode:           Text.WordWrap
                             visible:            buttonGroup.rcSpeed
-                            text:               qsTr("Speeds (text on the button, share of the full stroke of the movement channel):")
+                            text:               qsTr("Speeds (text on the button, share of the full stroke of both channels):")
                         }
 
                         Repeater {
@@ -1158,7 +1158,7 @@ Rectangle {
                             wrapMode:           Text.WordWrap
                             color:              qgcPal.colorGrey
                             font.pointSize:     ScreenTools.smallFontPointSize
-                            text:               qsTr("After connecting, the first speed is chosen. Without a limit the turn keeps its full stroke at every speed. The local HotRC remote is not limited.")
+                            text:               qsTr("A speed limits movement and turning alike. The limit slows the turn further: at a speed of 70 % and a limit of 70 % the turn gets 49 %. After connecting, the first speed is chosen. The local HotRC remote is not limited.")
                         }
 
                         // A switch can name both states, e.g. "Day" / "Thermal"; with a GPIO (relay) function it

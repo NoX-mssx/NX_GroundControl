@@ -7,13 +7,13 @@
 #include <QtCore/QVariantMap>
 
 /// NX: the "speed by RC channel" button of a vehicle model: a segment per speed on the main screen, each a share of the
-/// full stroke of the channel the vehicle drives forward and backward on. It works on the sticks as they are sent, so
-/// the vehicle needs no speeds of its own.
+/// full stroke of the two channels the vehicle drives and turns on. It works on the sticks as they are sent, so the
+/// vehicle needs no speeds of its own.
 ///
 ///     { name, mode: "rcSpeed", moveChannel, turnChannel, turnLimited, turnPercent, speeds: [{ name, percent }] }
 ///
-/// The turn channel keeps its full stroke at every speed, or turnPercent of it with turnLimited. One of the speeds is
-/// always chosen: the first one until the operator picks another.
+/// With turnLimited the turn gets turnPercent of the chosen speed: 49 % at a speed of 70 % with a limit of 70 %. One of
+/// the speeds is always chosen: the first one until the operator picks another.
 namespace RcSpeedButton {
 
 inline constexpr const char* kMode = "rcSpeed";
