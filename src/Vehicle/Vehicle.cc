@@ -1576,6 +1576,14 @@ QString Vehicle::setReverseDrive(bool reverse)
     return QString();
 }
 
+void Vehicle::setStickScales(double roll, double pitch, double yaw, double throttle)
+{
+    _rollScale = static_cast<float>(roll);
+    _pitchScale = static_cast<float>(pitch);
+    _yawScale = static_cast<float>(yaw);
+    _throttleScale = static_cast<float>(throttle);
+}
+
 void Vehicle::_sendRcRelease()
 {
     if (_localRcState.load() == LocalRcRemote) {
@@ -3277,7 +3285,11 @@ void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, flo
         }
     }
 
-    // NX: rear end first
+    // NX: the speed chosen on a model button, then rear end first
+    roll *= _rollScale.load();
+    pitch *= _pitchScale.load();
+    yaw *= _yawScale.load();
+    thrust *= _throttleScale.load();
     ReverseDrive::apply(sharedLink->linkConfiguration()->reverseDrive(), roll, thrust);
 
     mavlink_message_t message;

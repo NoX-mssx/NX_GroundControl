@@ -4,6 +4,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QSettings>
 #include <QtCore/QString>
+#include <QtCore/QHash>
 #include <QtCore/QVariantMap>
 #include <QtQmlIntegration/QtQmlIntegration>
 
@@ -200,6 +201,7 @@ public:
         if (!suppress && _suppressAutoReconnect) {
             // Not already when it is switched off: the last sticks on their way would drive the vehicle the other way
             _reverseDrive = ReverseDrive::Off;
+            _rcSpeeds.clear();
         }
         if (_suppressAutoReconnect != suppress) { _suppressAutoReconnect = suppress; emit linkActiveChanged(); }
     }
@@ -208,6 +210,11 @@ public:
     /// off, and never saved; a dropout and the reconnect after it keep it. Read by the joystick thread.
     int reverseDrive() const { return _reverseDrive.load(); }
     void setReverseDrive(int mode) { _reverseDrive = mode; }
+
+    /// NX: the speed chosen on each "speed by RC channel" button of the vehicle model (see RcSpeedButton), kept and
+    /// dropped like reverseDrive()
+    const QHash<QString, int> &rcSpeeds() const { return _rcSpeeds; }
+    void setRcSpeed(const QString &button, int speed) { _rcSpeeds.insert(button, speed); }
 
     bool autoConnectStarted() const { return _autoConnectStarted; }
     void setAutoConnectStarted(bool started) {
@@ -338,6 +345,7 @@ private:
     bool _suppressAutoReconnect = false; ///< User disconnected; skip auto-reconnect until manually reconnected (runtime only)
     bool _autoConnectStarted = false;    ///< Link was started at boot or manually connected; gates timer reconnect (runtime only)
     std::atomic<int> _reverseDrive = ReverseDrive::Off; ///< See reverseDrive() (runtime only)
+    QHash<QString, int> _rcSpeeds;       ///< See rcSpeeds() (runtime only)
     int _reconnectAttempts = 0;          ///< Consecutive failed auto-reconnect attempts (runtime only)
     QDeadlineTimer _nextReconnect;       ///< Earliest time the next auto-reconnect may run; default-expired = ready now
     QElapsedTimer _connectedTimer;       ///< Measures how long the current link has stayed connected (runtime only)

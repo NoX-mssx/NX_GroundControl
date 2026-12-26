@@ -177,9 +177,13 @@ Item {
 
                     readonly property bool _on: VehicleModelManager.buttonStates[index] === true
                     readonly property bool _momentary:  modelData.mode === "momentary"
-                    readonly property bool _steps:      modelData.mode === "steps"
-                    // Number of positions of a "steps" button: the longest value list of its functions
+                    readonly property bool _rcSpeed:    modelData.mode === "rcSpeed"
+                    readonly property bool _steps:      modelData.mode === "steps" || _rcSpeed
+                    // Number of positions: the speeds, or the longest value list of the functions
                     readonly property int  _stepCount: {
+                        if (_rcSpeed) {
+                            return (modelData.speeds || []).length
+                        }
                         let count = 0
                         for (const fn of (modelData.functions || [])) {
                             count = Math.max(count, (fn.steps || []).length)
@@ -274,7 +278,8 @@ Item {
                                 QGCLabel {
                                     id:                 stepLabel
                                     anchors.centerIn:   parent
-                                    text:               stepSegment.index + 1
+                                    // A speed has its own text
+                                    text:               (modelButton._rcSpeed && modelButton.modelData.speeds[stepSegment.index].name) || String(stepSegment.index + 1)
                                     color:              stepSegment._chosen ? _root._accentText : qgcPal.text
                                     font.weight:        Font.ExtraBold
                                     font.pointSize:     ScreenTools.defaultFontPointSize * 1.1
@@ -462,7 +467,7 @@ Item {
             color:                      _root._glassColor
             border.color:               _root._glassBorder
 
-            // The vehicle model's speed profile: the speed from the motor revolutions instead of GPS, which can be jammed
+            // As the vehicle model says: the speed from the motor revolutions instead of GPS, which can be jammed
             // or spoofed (a standing vehicle shown at 200 km/h); "--" while no motor controller reports
             readonly property var  _speedProfile:       VehicleModelManager.activeModel.speed || ({})
             readonly property bool _speedFromMotors:    _speedProfile.source === "motors" && _speedProfile.kmhPer1000Rpm > 0
@@ -520,7 +525,12 @@ Item {
         }
     }
 
-    // The motor thresholds come from the active vehicle model
+    // The channel for the speed by RC comes from the active vehicle model, and so do the motor thresholds
+    Binding {
+        target:     MotorTelemetryMonitor
+        property:   "throttleChannel"
+        value:      (VehicleModelManager.activeModel.speed || ({})).throttleChannel || 3
+    }
     Binding {
         target:     MotorTelemetryMonitor
         property:   "config"
@@ -1060,6 +1070,12 @@ Item {
         Connections {
             target: AdminWatch
             function onProblem(text, level) { mainWindow.addVehicleNotice(text, level, false) }
+        }
+
+        // A speed button of the model that has no effect on this vehicle
+        Connections {
+            target: VehicleModelManager
+            function onProblem(text) { mainWindow.addVehicleNotice(text, 1, false) }
         }
 
         // UDP RC stream: joystick lost, throttle not centred, arm not taken, frames not going out, stream stopped

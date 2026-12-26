@@ -1,12 +1,15 @@
 #include "VehicleModelManager.h"
 #include "AdminWatch.h"
+#include "Fact.h"
 #include "Joystick.h"
 #include "JoystickManager.h"
 #include "LinkConfiguration.h"
 #include "LinkInterface.h"
 #include "LinkManager.h"
 #include "MultiVehicleManager.h"
+#include "ParameterManager.h"
 #include "QGCLoggingCategory.h"
+#include "RcSpeedButton.h"
 #include "RoomScope.h"
 #include "SecretProtector.h"
 #include "SettingsManager.h"
@@ -150,14 +153,31 @@ QList<int> functionSteps(const QVariantMap &function)
 QString buttonMode(const QVariantMap &button)
 {
     const QString mode = button.value(QStringLiteral("mode")).toString();
-    if ((mode == QLatin1String("momentary")) || (mode == QLatin1String("steps"))) {
+    if ((mode == QLatin1String("momentary")) || (mode == QLatin1String("steps")) || (mode == QLatin1String(RcSpeedButton::kMode))) {
         return mode;
     }
     return QStringLiteral("toggle");
 }
 
+/// Several segments on screen, one of them chosen
+bool buttonHasSteps(const QVariantMap &button)
+{
+    return (buttonMode(button) == QLatin1String("steps")) || RcSpeedButton::isRcSpeed(button);
+}
+
+/// The keys only a speed button has, in the model and in the exchange file alike
+const QStringList &rcSpeedKeys()
+{
+    static const QStringList keys = {QStringLiteral("moveChannel"), QStringLiteral("turnChannel"), QStringLiteral("turnLimited"),
+                                     QStringLiteral("turnPercent"), QStringLiteral("speeds")};
+    return keys;
+}
+
 int buttonStepCount(const QVariantMap &button)
 {
+    if (RcSpeedButton::isRcSpeed(button)) {
+        return RcSpeedButton::speedCount(button);
+    }
     int count = 0;
     const QVariantList functions = button.value(QStringLiteral("functions")).toList();
     for (const QVariant &functionVar : functions) {
@@ -230,7 +250,7 @@ QVariantMap modelFromExchange(const QJsonObject &exchange)
                 {QStringLiteral("steps"), steps},
             });
         }
-        buttons.append(QVariantMap{
+        QVariantMap modelButton{
             {QStringLiteral("name"), button.value(QLatin1String("name")).toString()},
             // NX only
             {QStringLiteral("onName"), button.value(QLatin1String("onName")).toString()},
@@ -238,7 +258,13 @@ QVariantMap modelFromExchange(const QJsonObject &exchange)
             {QStringLiteral("resetOnDisarm"), button.value(QLatin1String("resetOnDisarm")).toBool()},
             {QStringLiteral("restoreOnArm"), button.value(QLatin1String("restoreOnArm")).toBool()},
             {QStringLiteral("functions"), functions},
-        });
+        };
+        if (RcSpeedButton::isRcSpeed(modelButton)) {
+            for (const QString &key : rcSpeedKeys()) {
+                modelButton.insert(key, button.value(key).toVariant());
+            }
+        }
+        buttons.append(modelButton);
     }
 
     QVariantMap model{
@@ -312,14 +338,20 @@ QJsonObject modelToExchange(const QVariantMap &model)
                 {QStringLiteral("steps"), steps},
             });
         }
-        buttons.append(QJsonObject{
+        QJsonObject exchangeButton{
             {QStringLiteral("name"), button.value(QStringLiteral("name")).toString()},
             {QStringLiteral("onName"), button.value(QStringLiteral("onName")).toString()},
             {QStringLiteral("mode"), buttonMode(button)},
             {QStringLiteral("resetOnDisarm"), button.value(QStringLiteral("resetOnDisarm")).toBool()},
             {QStringLiteral("restoreOnArm"), button.value(QStringLiteral("restoreOnArm")).toBool()},
             {QStringLiteral("functionsArray"), functions},
-        });
+        };
+        if (RcSpeedButton::isRcSpeed(button)) {
+            for (const QString &key : rcSpeedKeys()) {
+                exchangeButton.insert(key, QJsonValue::fromVariant(button.value(key)));
+            }
+        }
+        buttons.append(exchangeButton);
     }
 
     QJsonObject exchange{
@@ -442,6 +474,7 @@ void VehicleModelManager::_activeVehicleChanged(Vehicle *vehicle)
 {
     if (_activeVehicle) {
         (void) disconnect(_activeVehicle->vehicleLinkManager(), nullptr, this, nullptr);
+        (void) disconnect(_activeVehicle->parameterManager(), nullptr, this, nullptr);
         (void) disconnect(_activeVehicle, &Vehicle::servoOutputsChanged, this, &VehicleModelManager::_servoOutputsChanged);
         (void) disconnect(_activeVehicle, &Vehicle::armedChanged, this, &VehicleModelManager::_armedChanged);
         (void) disconnect(_activeVehicle, &Vehicle::mavlinkMessageReceived, this, &VehicleModelManager::_mavlinkMessageReceived);
@@ -460,9 +493,72 @@ void VehicleModelManager::_activeVehicleChanged(Vehicle *vehicle)
         (void) connect(_activeVehicle, &Vehicle::armedChanged, this, &VehicleModelManager::_armedChanged);
         // A switch button with a relay shows the relay as the vehicle reports it
         (void) connect(_activeVehicle, &Vehicle::mavlinkMessageReceived, this, &VehicleModelManager::_mavlinkMessageReceived);
+        // The parameters say which channels the sticks drive
+        (void) connect(_activeVehicle->parameterManager(), &ParameterManager::parametersReadyChanged,
+                       this, &VehicleModelManager::_applyRcSpeeds);
     }
 
+    _undrivenChannels.clear();
     _updateActiveModel();
+    // Also with the model of the vehicle before, for which the above does nothing
+    _applyRcSpeeds();
+}
+
+LinkConfiguration *VehicleModelManager::_activeLinkConfig() const
+{
+    const SharedLinkInterfacePtr link = _activeVehicle ? _activeVehicle->vehicleLinkManager()->primaryLink().lock() : nullptr;
+    return link ? link->linkConfiguration().get() : nullptr;
+}
+
+void VehicleModelManager::_applyRcSpeeds()
+{
+    const LinkConfiguration *const config = _activeLinkConfig();
+    if (!config) {
+        return;
+    }
+    const QVariantList buttons = _activeModel.value(QStringLiteral("buttons")).toList();
+    for (int i = 0; i < buttons.count(); i++) {
+        const QVariantMap button = buttons.at(i).toMap();
+        if (!RcSpeedButton::isRcSpeed(button) || (RcSpeedButton::speedCount(button) < 1)) {
+            continue;
+        }
+        const int speed = RcSpeedButton::chosenSpeed(i, button, config->rcSpeeds());
+        if ((i >= _buttonSteps.count()) || (_buttonSteps.at(i).toInt() != speed)) {
+            _setButtonState(i, speed != 0, speed);
+        }
+    }
+
+    RcSpeedButton::Channels channels;
+    const UdpRcSettings rc = UdpRcSettings::fromModel(_activeModel.value(QStringLiteral("rcControl")).toMap());
+    if (rc.enabled) {
+        // The UDP RC stream limits the sticks itself, by the channels of the model
+        channels.throttle = rc.throttleChannel;
+        channels.roll = rc.steerChannel;
+    } else {
+        ParameterManager *const parameters = _activeVehicle->parameterManager();
+        const auto channel = [parameters](const QString &name) {
+            return parameters->parameterExists(ParameterManager::defaultComponentId, name)
+                       ? parameters->getParameter(ParameterManager::defaultComponentId, name)->rawValue().toInt() : 0;
+        };
+        channels.roll = channel(QStringLiteral("RCMAP_ROLL"));
+        channels.pitch = channel(QStringLiteral("RCMAP_PITCH"));
+        channels.throttle = channel(QStringLiteral("RCMAP_THROTTLE"));
+        channels.yaw = channel(QStringLiteral("RCMAP_YAW"));
+        // Some of them are still loading: as good as none
+        if ((channels.roll < 1) || (channels.pitch < 1) || (channels.throttle < 1) || (channels.yaw < 1)) {
+            channels = RcSpeedButton::Channels();
+        }
+    }
+    const RcSpeedButton::Scales scales = RcSpeedButton::scales(buttons, config->rcSpeeds(), channels);
+    _activeVehicle->setStickScales(scales.roll, scales.pitch, scales.yaw, scales.throttle);
+
+    for (const int channel : scales.undriven) {
+        if (!_undrivenChannels.contains(channel)) {
+            _undrivenChannels.append(channel);
+            emit problem(tr("Speed button: the sticks do not drive RC channel %1 of this vehicle, so nothing is limited there. "
+                            "Check the channel numbers in the vehicle model.").arg(channel));
+        }
+    }
 }
 
 void VehicleModelManager::_updateActiveModel()
@@ -493,6 +589,8 @@ void VehicleModelManager::_updateActiveModel()
     _disarmedButtons.clear();
     emit activeModelChanged();
     emit buttonStatesChanged();
+    _undrivenChannels.clear();
+    _applyRcSpeeds();
     // A radio switch picking a several-value button's value applies its position to the new vehicle
     if (_joystick && _activeVehicle && !_activeModel.isEmpty()) {
         _joystick->resyncModelSteps();
@@ -898,7 +996,7 @@ void VehicleModelManager::toggleButton(int buttonIndex)
 
     const QVariantList functions = button.value(QStringLiteral("functions")).toList();
 
-    if (mode == QLatin1String("steps")) {
+    if (buttonHasSteps(button)) {
         // A joystick button walks to the next value; on screen each value has its own segment (selectStep)
         const int stepCount = buttonStepCount(button);
         if (stepCount < 1) {
@@ -930,7 +1028,14 @@ void VehicleModelManager::selectStep(int buttonIndex, int step)
         return;
     }
     const QVariantMap button = buttons.at(buttonIndex).toMap();
-    if ((buttonMode(button) != QLatin1String("steps")) || (step < 0) || (step >= buttonStepCount(button))) {
+    if (!buttonHasSteps(button) || (step < 0) || (step >= buttonStepCount(button))) {
+        return;
+    }
+    if (RcSpeedButton::isRcSpeed(button)) {
+        if (LinkConfiguration *const config = _activeLinkConfig()) {
+            config->setRcSpeed(RcSpeedButton::key(buttonIndex, button), step);
+            _applyRcSpeeds();
+        }
         return;
     }
     _disarmedButtons.remove(buttonIndex);
@@ -1052,7 +1157,7 @@ void VehicleModelManager::_armedChanged(bool armed)
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     for (int buttonIndex = 0; buttonIndex < buttons.count(); buttonIndex++) {
         const QVariantMap button = buttons.at(buttonIndex).toMap();
-        if (!button.value(QStringLiteral("resetOnDisarm")).toBool()) {
+        if (!button.value(QStringLiteral("resetOnDisarm")).toBool() || RcSpeedButton::isRcSpeed(button)) {
             continue;
         }
         if (button.value(QStringLiteral("restoreOnArm")).toBool() && (buttonMode(button) != QLatin1String("momentary"))) {

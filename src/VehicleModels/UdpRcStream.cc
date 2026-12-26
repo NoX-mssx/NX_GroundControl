@@ -267,9 +267,10 @@ UdpRcLogic::Output UdpRcLogic::step(const Input& input, double nowSeconds, doubl
         }
         const double rawThrottle =
             shapeAxis(axis(_settings.throttleAxis), _settings.deadzone, _settings.invertThrottle);
-        targetThrottle = rawThrottle * _settings.throttleLimit * std::clamp(throttleScale, 0.0, 1.0);
-        targetSteer =
-            shapeAxis(axis(_settings.steerAxis), _settings.deadzone, _settings.invertSteer) * _settings.steerLimit;
+        targetThrottle =
+            rawThrottle * _settings.throttleLimit * _settings.throttleShare * std::clamp(throttleScale, 0.0, 1.0);
+        targetSteer = shapeAxis(axis(_settings.steerAxis), _settings.deadzone, _settings.invertSteer) *
+                      _settings.steerLimit * _settings.steerShare;
 
         // Until the throttle has been in its dead zone once (after the start or a joystick coming back), neutral:
         // an axis stuck at one end, or the wrong axis, cannot drive the vehicle

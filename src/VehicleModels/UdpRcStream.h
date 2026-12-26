@@ -47,6 +47,8 @@ struct UdpRcSettings
     quint16 armValue = 992;
     quint16 disarmValue = 173;
     int reverse = 0;  ///< a ReverseDrive::Mode, of the link rather than of the model
+    double throttleShare = 1.0;  ///< of throttleLimit, by the speed chosen on a model button (RcSpeedButton)
+    double steerShare = 1.0;     ///< of steerLimit
 
     static UdpRcSettings fromModel(const QVariantMap& rcControl);
     QVariantMap toModel() const;

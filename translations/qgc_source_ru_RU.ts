@@ -23691,6 +23691,11 @@ If a vehicle still has this key configured, you will no longer be able to commun
       <source>Could not write the file: %1</source>
       <translation>Не удалось записать файл: %1</translation>
     </message>
+    <message>
+      <location filename="../src/VehicleModels/VehicleModelManager.cc" line="1" />
+      <source>Speed button: the sticks do not drive RC channel %1 of this vehicle, so nothing is limited there. Check the channel numbers in the vehicle model.</source>
+      <translation>Кнопка скорости: стики этого борта не управляют RC-каналом %1, поэтому он не ограничивается. Проверьте номера каналов в модели.</translation>
+    </message>
   </context>
   <context>
     <name>VehicleModelsSettings</name>
@@ -24402,33 +24407,8 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Where the speed on the main screen comes from. GPS can be jammed or spoofed and then shows a wrong speed (a standing vehicle at 200 km/h); the vehicle's speed profile works it out from the motor revolutions of the ESC telemetry instead. Set here, it is used for this vehicle on every computer.</source>
-      <translation>Откуда берётся скорость на главном экране. GPS могут глушить или подменять, и тогда он показывает неверную скорость (стоящий борт — 200 км/ч); профиль скорости борта вместо этого считает её по оборотам моторов из телеметрии ESC. Заданное здесь действует для этого борта на всех компьютерах.</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Vehicle speed profile</source>
-      <translation>Профиль скорости борта</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>Speed source</source>
       <translation>Источник скорости</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>By GPS</source>
-      <translation>По GPS</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Profile name</source>
-      <translation>Название профиля</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>e.g. the vehicle type</source>
-      <translation>например, тип борта</translation>
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
@@ -24447,18 +24427,8 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Speed: enter the km/h at 1000 motor rpm of the speed profile, or choose By GPS.</source>
-      <translation>Скорость: укажите км/ч на 1000 об/мин мотора для профиля скорости или выберите «По GPS».</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>Trust a self-signed certificate (WebRTC over https)</source>
       <translation>Доверять самоподписанному сертификату (WebRTC по https)</translation>
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Speed by RC</source>
-      <translation>Скорость по РС</translation>
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
@@ -24467,13 +24437,88 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Speed: enter the top speed of the vehicle in km/h, or choose By GPS.</source>
-      <translation>Скорость: укажите максимальную скорость борта в км/ч или выберите «По GPS».</translation>
+      <source>An estimate from the throttle channel: the top speed at full throttle, half of it at half throttle, 0 while disarmed or in Hold. It does not see slopes, mud or spinning wheels.</source>
+      <translation>Приблизительный расчёт по каналу газа: полный газ — максимальная скорость, половина газа — половина, в дизарме и в Hold — 0. Подъёмы, грязь и пробуксовку он не видит.</translation>
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>An estimate from the throttle channel: the top speed at full throttle, half of it at half throttle, 0 while disarmed or in Hold. It does not see slopes, mud or spinning wheels.</source>
-      <translation>Приблизительный расчёт по каналу газа: полный газ — максимальная скорость, половина газа — половина, в дизарме и в Hold — 0. Подъёмы, грязь и пробуксовку он не видит.</translation>
+      <source>Where the speed on the main screen comes from. GPS can be jammed or spoofed and then shows a wrong speed (a standing vehicle at 200 km/h). Set here, it is used for this vehicle on every computer.</source>
+      <translation>Откуда берётся скорость на главном экране. GPS могут глушить или подменять, тогда скорость неверная (борт стоит, а показывает 200 км/ч). Настройка действует для этого борта на всех компьютерах.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>GPS</source>
+      <translation>GPS</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Motor revolutions</source>
+      <translation>Обороты мотора</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Throttle channel number</source>
+      <translation>Номер канала газа</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed: enter the km/h at 1000 motor rpm, or choose GPS.</source>
+      <translation>Скорость: укажите км/ч на 1000 об/мин мотора или выберите GPS.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed: enter the throttle channel (1 to 18) and the top speed of the vehicle in km/h, or choose GPS.</source>
+      <translation>Скорость: укажите номер канала газа (1–18) и максимальную скорость борта в км/ч или выберите GPS.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed by RC channel</source>
+      <translation>Скорость по RC-каналу</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Movement, channel number</source>
+      <translation>Движение, номер канала</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Turn, channel number</source>
+      <translation>Поворот, номер канала</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Limit</source>
+      <translation>Ограничение</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speeds (text on the button, share of the full stroke of the movement channel):</source>
+      <translation>Скорости (текст на кнопке и процент от максимума канала движения):</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>After connecting, the first speed is chosen. Without a limit the turn keeps its full stroke at every speed. The local HotRC remote is not limited.</source>
+      <translation>После подключения включена первая скорость. Без ограничения поворот на любой скорости работает на 100 %. На управление с HotRC не действует.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Add Speed</source>
+      <translation>Добавить скорость</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Button %1: enter two different channels from 1 to 18 for movement and turning.</source>
+      <translation>Кнопка %1: укажите для движения и поворота два разных канала от 1 до 18.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Button %1: the limit of the turn is a number from 1 to 100 %.</source>
+      <translation>Кнопка %1: ограничение поворота — число от 1 до 100 %.</translation>
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Button %1: add at least one speed, each from 1 to 100 %.</source>
+      <translation>Кнопка %1: добавьте хотя бы одну скорость, каждая от 1 до 100 %.</translation>
     </message>
   </context>
   <context>

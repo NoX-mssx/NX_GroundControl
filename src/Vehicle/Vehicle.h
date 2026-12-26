@@ -440,6 +440,9 @@ public:
     Q_INVOKABLE QString setReverseDrive(bool reverse);
     bool reverseDrive() const;
 
+    /// NX: what the sticks are multiplied by on their way to the vehicle (the speed chosen on a model button)
+    void setStickScales(double roll, double pitch, double yaw, double throttle);
+
     qreal getInitialGCSPressure() const { return _initialGCSPressure; }
     qreal getInitialGCSTemperature() const { return _initialGCSTemperature; }
     void setInitialGCSPressure(qreal pressure) { _initialGCSPressure = pressure; }
@@ -1013,6 +1016,11 @@ private:
     void _restoreLocalRc();
     QString _localRcSettingsKey() const;
     std::atomic<int> _localRcState                          = LocalRcRemote;
+    // Written by setStickScales, read by the joystick thread
+    std::atomic<float> _rollScale                           = 1.0f;
+    std::atomic<float> _pitchScale                          = 1.0f;
+    std::atomic<float> _yawScale                            = 1.0f;
+    std::atomic<float> _throttleScale                       = 1.0f;
     QTimer*         _localRcReleaseTimer                    = nullptr;
     /// The TX12 takes the vehicle back below this much steering and throttle (of -1..1)
     static constexpr float kLocalRcCentre                   = 0.05f;

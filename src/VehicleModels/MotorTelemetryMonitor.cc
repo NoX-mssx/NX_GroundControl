@@ -192,9 +192,8 @@ void MotorTelemetryMonitor::_messageReceived(const mavlink_message_t &message)
             channels.chan11_raw, channels.chan12_raw, channels.chan13_raw, channels.chan14_raw, channels.chan15_raw,
             channels.chan16_raw, channels.chan17_raw, channels.chan18_raw,
         };
-        const int channel = parameterValue(_vehicle, QStringLiteral("RCMAP_THROTTLE"), 3);
-        if ((channel >= 1) && (channel <= static_cast<int>(std::size(values)))) {
-            const uint16_t value = values[channel - 1];
+        if ((_throttleChannel >= 1) && (_throttleChannel <= static_cast<int>(std::size(values)))) {
+            const uint16_t value = values[_throttleChannel - 1];
             // 0 and the largest value: the autopilot has nothing on this channel
             if ((value != 0) && (value != UINT16_MAX)) {
                 _throttlePwm = value;
@@ -221,14 +220,24 @@ double MotorTelemetryMonitor::shareOfStroke(int pwm, int min, int trim, int max,
     return std::min(1.0, static_cast<double>(beyond) / stroke);
 }
 
+void MotorTelemetryMonitor::setThrottleChannel(int channel)
+{
+    if (channel == _throttleChannel) {
+        return;
+    }
+    _throttleChannel = channel;
+    _throttleAt = -1;
+    emit throttleChannelChanged();
+    _updateThrottleShare();
+}
+
 void MotorTelemetryMonitor::_updateThrottleShare()
 {
     double share = -1;
     if (_vehicle && _fresh(_throttleAt)) {
         share = 0;
         if (_vehicle->armed() && (_vehicle->flightMode() != _vehicle->pauseFlightMode())) {
-            const QString prefix =
-                QStringLiteral("RC%1_").arg(parameterValue(_vehicle, QStringLiteral("RCMAP_THROTTLE"), 3));
+            const QString prefix = QStringLiteral("RC%1_").arg(_throttleChannel);
             share = shareOfStroke(_throttlePwm, parameterValue(_vehicle, prefix + QStringLiteral("MIN"), 1000),
                                   parameterValue(_vehicle, prefix + QStringLiteral("TRIM"), 1500),
                                   parameterValue(_vehicle, prefix + QStringLiteral("MAX"), 2000),

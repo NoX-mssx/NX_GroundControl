@@ -105,6 +105,9 @@ SetupPage {
             function _stepValues(number) {
                 const buttons = VehicleModelManager.activeModel.buttons || []
                 const button = (number >= 1 && number <= buttons.length) ? buttons[number - 1] : null
+                if (button && button.mode === "rcSpeed") {
+                    return (button.speeds || []).map(speed => (speed.name ? speed.name + ", " : "") + speed.percent + "%")
+                }
                 if (!button || button.mode !== "steps") {
                     return []
                 }

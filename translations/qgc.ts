@@ -23562,7 +23562,12 @@ If a vehicle still has this key configured, you will no longer be able to commun
         <source>Could not write the file: %1</source>
         <translation type="unfinished"></translation>
     </message>
-</context>
+    <message>
+      <location filename="../src/VehicleModels/VehicleModelManager.cc" line="1" />
+      <source>Speed button: the sticks do not drive RC channel %1 of this vehicle, so nothing is limited there. Check the channel numbers in the vehicle model.</source>
+      <translation type="unfinished" />
+    </message>
+  </context>
 <context>
     <name>VehicleModelsSettings</name>
     <message>
@@ -24273,32 +24278,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Where the speed on the main screen comes from. GPS can be jammed or spoofed and then shows a wrong speed (a standing vehicle at 200 km/h); the vehicle's speed profile works it out from the motor revolutions of the ESC telemetry instead. Set here, it is used for this vehicle on every computer.</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Vehicle speed profile</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>Speed source</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>By GPS</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Profile name</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>e.g. the vehicle type</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -24318,17 +24298,7 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Speed: enter the km/h at 1000 motor rpm of the speed profile, or choose By GPS.</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
       <source>Trust a self-signed certificate (WebRTC over https)</source>
-      <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Speed by RC</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -24338,12 +24308,87 @@ If a vehicle still has this key configured, you will no longer be able to commun
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>Speed: enter the top speed of the vehicle in km/h, or choose By GPS.</source>
+      <source>An estimate from the throttle channel: the top speed at full throttle, half of it at half throttle, 0 while disarmed or in Hold. It does not see slopes, mud or spinning wheels.</source>
       <translation type="unfinished" />
     </message>
     <message>
       <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
-      <source>An estimate from the throttle channel: the top speed at full throttle, half of it at half throttle, 0 while disarmed or in Hold. It does not see slopes, mud or spinning wheels.</source>
+      <source>Where the speed on the main screen comes from. GPS can be jammed or spoofed and then shows a wrong speed (a standing vehicle at 200 km/h). Set here, it is used for this vehicle on every computer.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>GPS</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Motor revolutions</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Throttle channel number</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed: enter the km/h at 1000 motor rpm, or choose GPS.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed: enter the throttle channel (1 to 18) and the top speed of the vehicle in km/h, or choose GPS.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speed by RC channel</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Movement, channel number</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Turn, channel number</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Limit</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Speeds (text on the button, share of the full stroke of the movement channel):</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>After connecting, the first speed is chosen. Without a limit the turn keeps its full stroke at every speed. The local HotRC remote is not limited.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Add Speed</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Button %1: enter two different channels from 1 to 18 for movement and turning.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Button %1: the limit of the turn is a number from 1 to 100 %.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../src/AppSettings/VehicleModelsSettings.qml" line="1" />
+      <source>Button %1: add at least one speed, each from 1 to 100 %.</source>
       <translation type="unfinished" />
     </message>
   </context>

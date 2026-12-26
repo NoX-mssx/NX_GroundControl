@@ -15,6 +15,8 @@
 
 #include "Vehicle.h"
 
+class LinkConfiguration;
+
 class Joystick;
 
 Q_DECLARE_LOGGING_CATEGORY(VehicleModelManagerLog)
@@ -24,10 +26,11 @@ Q_DECLARE_LOGGING_CATEGORY(VehicleModelManagerLog)
 /// or relay outputs. Models are plain maps so the settings page can edit a copy and save it back whole:
 ///
 ///     { name, room, cameras: [{ type, name, ip, user, password, mainUrl, secondaryUrl, audio, trustSelfSigned }],
-///             buttons: [{ name, onName, mode, resetOnDisarm, restoreOnArm, functions: [{ channel, kind: "pwm"|"gpio", value }] }],
+///             buttons: [{ name, onName, mode, resetOnDisarm, restoreOnArm, functions: [{ channel, kind: "pwm"|"gpio", value }] }
+///                       or the speed button of RcSpeedButton],
 ///             motorTelemetry: { enabled, leftEsc, rightEsc, showTemperature, tempWarn, tempCrit, currentWarn, currentCrit },
 ///             battery: { enabled, emptyVoltage, fullVoltage },
-///             speed: { source: "gps"|"motors"|"rc", profileName, kmhPer1000Rpm, maxKmh } }
+///             speed: { source: "gps"|"motors"|"rc", kmhPer1000Rpm, throttleChannel, maxKmh } }
 ///
 /// resetOnDisarm: when the vehicle disarms, the button's PWM outputs go to 1000 and its relays to 0, and the button
 /// shows that (off, or the value of 1000 of a several-value button). restoreOnArm: when it arms again, a switch or
@@ -40,10 +43,10 @@ Q_DECLARE_LOGGING_CATEGORY(VehicleModelManagerLog)
 /// battery, when enabled, sets the charge shown on the main screen from the voltage (empty = 0 %, full = 100 %) in
 /// place of the values entered in the battery menu.
 ///
-/// speed is the vehicle's speed profile: with source "motors" the speed on the main screen is worked out from the motor
+/// speed is where the speed on the main screen comes from: with source "motors" it is worked out from the motor
 /// revolutions of the ESC telemetry (kmhPer1000Rpm km/h at 1000 rpm) instead of taken from GPS, which can be jammed
-/// or spoofed. profileName is only what the choice is called (e.g. the vehicle type). With source "rc" it is estimated
-/// from the throttle channel: maxKmh at full throttle, in proportion below, for a vehicle that reports neither.
+/// or spoofed. With source "rc" it is estimated from the RC channel throttleChannel: maxKmh at its full stroke, in
+/// proportion below, for a vehicle that reports neither.
 ///
 /// room is the room scope the model belongs to (see RoomScope): the lists and the editor show the models of the
 /// current scope only, and names are unique within a scope.
@@ -120,7 +123,8 @@ public:
     /// Sends every output of a model button to the active vehicle: a servo PWM value or a relay state.
     /// Switches the active model's button on or off, sending its on or off values.
     Q_INVOKABLE void toggleButton(int buttonIndex);
-    /// "steps" buttons: sends the value at the given position (0-based) of every function of the button
+    /// "steps" buttons: sends the value at the given position (0-based) of every function of the button.
+    /// "rcSpeed" buttons: from now on the sticks are sent with the speed at that position (see RcSpeedButton).
     Q_INVOKABLE void selectStep(int buttonIndex, int step);
     /// "momentary" buttons: the on value goes out while the button is held, the off value when it is released
     Q_INVOKABLE void pressButton(int buttonIndex);
@@ -189,6 +193,8 @@ signals:
     void switchingStreamChanged();
     void pictureZoomChanged();
     void buttonStatesChanged();
+    /// Something about the model does not work on this vehicle; for the user
+    void problem(const QString &text);
     /// The joystick button assigned to talking through the camera went down or up
     void talkButton(bool down);
 
@@ -222,6 +228,9 @@ private:
     void _endStreamSwitch();
     void _sendFunction(const QVariantMap &function, int value);
     void _restoreButtonsOnArm();
+    LinkConfiguration *_activeLinkConfig() const;
+    /// Shows the speed chosen on each "rcSpeed" button and limits the sticks of the active vehicle by it
+    void _applyRcSpeeds();
     void _setButtonState(int buttonIndex, bool on, int step);
     void _load();
     bool _save() const;
@@ -257,6 +266,7 @@ private:
     /// Per restoreOnArm button: what it had when the vehicle disarmed; dropped when the button is used before the arm
     QHash<int, DisarmedButton> _disarmedButtons;
     QHash<int, qint64> _stepChosenAt;   ///< Per "steps" button: when a value was chosen here (ms since epoch)
+    QList<int> _undrivenChannels;       ///< Channels of "rcSpeed" buttons the user was told have no stick
     QHash<int, qint64> _toggledAt;      ///< Per switch button: when it was switched here (ms since epoch)
 
     /// A reported output this close to a step value counts as that step (microseconds)

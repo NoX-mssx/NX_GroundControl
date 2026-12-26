@@ -63,7 +63,7 @@ Rectangle {
         if (index < 0 || index >= _buttons.length) {
             return false
         }
-        if (_buttons[index].mode === "steps") {
+        if (_buttons[index].mode === "steps" || _buttons[index].mode === "rcSpeed") {
             // A several-value button counts as on away from its first value
             return (VehicleModelManager.buttonSteps[index] ?? -1) > 0
         }

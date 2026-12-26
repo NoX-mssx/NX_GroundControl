@@ -240,6 +240,17 @@ void UdpRcLogicTest::_reverseTest()
     QCOMPARE(output.channels[0], quint16(746));
     output = runFrames(logic, joystick(1, 0, kFullForward, -1), now, 50);
     QVERIFY(output.channels[1] > 992);
+
+    // Half the speed by a model button, under way and without a disarm: half of the 30 % the model allows
+    settings.reverse = ReverseDrive::Off;
+    logic.setSettings(settings);
+    (void) runFrames(logic, joystick(1, 0, 0, -1), now, 5);
+    output = runFrames(logic, joystick(1, kFullForward, 0, -1), now, 50);
+    const int fullStroke = output.channels[0] - 992;
+    settings.throttleShare = 0.5;
+    logic.setSettings(settings);
+    output = runFrames(logic, joystick(1, kFullForward, 0, -1), now, 50);
+    QVERIFY(std::abs(((output.channels[0] - 992) * 2) - fullStroke) <= 1);
 }
 
 void UdpRcLogicTest::_armGuardTest()

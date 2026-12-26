@@ -89,9 +89,31 @@ Rectangle {
         return { enabled: false, leftEsc: 1, rightEsc: 2, showTemperature: true, tempWarn: 0, tempCrit: 0, currentWarn: 0, currentCrit: 0 }
     }
 
-    // Speed on the main screen from GPS, from the motor revolutions by the vehicle's speed profile, or from the throttle
+    // Speed on the main screen from GPS, from the motor revolutions, or from the throttle channel
     function _blankSpeed() {
-        return { source: "gps", profileName: "", kmhPer1000Rpm: 0, maxKmh: 0 }
+        return { source: "gps", kmhPer1000Rpm: 0, throttleChannel: 3, maxKmh: 0 }
+    }
+
+    // A button with a segment per speed, each a share of the full stroke of the channel the vehicle drives on
+    function _blankRcSpeed() {
+        return { moveChannel: 3, turnChannel: 1, turnLimited: false, turnPercent: 70,
+                 speeds: [ { name: "1", percent: 30 }, { name: "2", percent: 60 }, { name: "3", percent: 100 } ] }
+    }
+
+    /// What is wrong with a speed button, empty when nothing is
+    function _rcSpeedProblem(button) {
+        const isChannel = channel => channel >= 1 && channel <= 18
+        const isPercent = percent => percent >= 1 && percent <= 100
+        if (!isChannel(button.moveChannel) || !isChannel(button.turnChannel) || button.moveChannel === button.turnChannel) {
+            return qsTr("Button %1: enter two different channels from 1 to 18 for movement and turning.").arg(button.name)
+        }
+        if (button.turnLimited && !isPercent(button.turnPercent)) {
+            return qsTr("Button %1: the limit of the turn is a number from 1 to 100 %.").arg(button.name)
+        }
+        if (button.speeds.length === 0 || !button.speeds.every(speed => isPercent(speed.percent))) {
+            return qsTr("Button %1: add at least one speed, each from 1 to 100 %.").arg(button.name)
+        }
+        return ""
     }
 
     function _blankCamera() {
@@ -121,6 +143,7 @@ Rectangle {
             copy.battery = Object.assign(_blankBattery(), copy.battery || {})
             copy.rcControl = Object.assign(_blankRcControl(), copy.rcControl || {})
             copy.speed = Object.assign(_blankSpeed(), copy.speed || {})
+            delete copy.speed.profileName   // was only a name of the choice
             copy.panel = { rows: (copy.panel && copy.panel.rows) || [], effects: (copy.panel && copy.panel.effects) || [] }
             _edit = copy
         } else {
@@ -135,12 +158,19 @@ Rectangle {
             return
         }
         if (_edit.speed && _edit.speed.source === "motors" && !(_edit.speed.kmhPer1000Rpm > 0)) {
-            _errorText = qsTr("Speed: enter the km/h at 1000 motor rpm of the speed profile, or choose By GPS.")
+            _errorText = qsTr("Speed: enter the km/h at 1000 motor rpm, or choose GPS.")
             return
         }
-        if (_edit.speed && _edit.speed.source === "rc" && !(_edit.speed.maxKmh > 0)) {
-            _errorText = qsTr("Speed: enter the top speed of the vehicle in km/h, or choose By GPS.")
+        if (_edit.speed && _edit.speed.source === "rc" && !(_edit.speed.maxKmh > 0 && _edit.speed.throttleChannel >= 1 && _edit.speed.throttleChannel <= 18)) {
+            _errorText = qsTr("Speed: enter the throttle channel (1 to 18) and the top speed of the vehicle in km/h, or choose GPS.")
             return
+        }
+        for (const button of _edit.buttons) {
+            const problem = button.mode === "rcSpeed" ? _rcSpeedProblem(button) : ""
+            if (problem !== "") {
+                _errorText = problem
+                return
+            }
         }
         _errorText = VehicleModelManager.saveModel(_originalName, _edit)
         if (_errorText === "") {
@@ -992,6 +1022,7 @@ Rectangle {
                         required property int index
 
                         property var button: root._edit.buttons[index]
+                        readonly property bool rcSpeed: modelData.mode === "rcSpeed"
 
                         QGCTextField {
                             Layout.fillWidth:   true
@@ -1009,13 +1040,125 @@ Rectangle {
                             QGCComboBox {
                                 id:                     modeCombo
                                 Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 28
-                                model:                  [ qsTr("Switch (on / off)"), qsTr("Hold (on while pressed)"), qsTr("Several values (a segment for each)") ]
-                                currentIndex:           buttonGroup.modelData.mode === "momentary" ? 1 : (buttonGroup.modelData.mode === "steps" ? 2 : 0)
+                                model:                  [ qsTr("Switch (on / off)"), qsTr("Hold (on while pressed)"), qsTr("Several values (a segment for each)"), qsTr("Speed by RC channel") ]
+                                readonly property var modes: [ "toggle", "momentary", "steps", "rcSpeed" ]
+                                currentIndex:           Math.max(0, modes.indexOf(buttonGroup.modelData.mode))
                                 onActivated: (modeIndex) => {
-                                    buttonGroup.button.mode = modeIndex === 1 ? "momentary" : (modeIndex === 2 ? "steps" : "toggle")
+                                    const button = buttonGroup.button
+                                    button.mode = modes[modeIndex]
+                                    if (button.mode === "rcSpeed") {
+                                        // It sends nothing of its own, also not on a version that does not know it
+                                        root._edit.buttons[buttonGroup.index] = Object.assign(root._blankRcSpeed(), button,
+                                                                                              { functions: [], resetOnDisarm: false, restoreOnArm: false })
+                                    } else if (button.functions.length === 0) {
+                                        button.functions.push(root._blankFunction())
+                                    }
                                     root._refresh()
                                 }
                             }
+                        }
+
+                        // Speed by RC channel: the channels, then a text and a share of the full stroke for each speed
+                        GridLayout {
+                            columns:        3
+                            columnSpacing:  ScreenTools.defaultFontPixelWidth * 2
+                            rowSpacing:     ScreenTools.defaultFontPixelHeight * 0.3
+                            visible:        buttonGroup.rcSpeed
+
+                            QGCLabel { text: qsTr("Movement, channel number") }
+                            QGCTextField {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
+                                Layout.columnSpan:      2
+                                text:                   buttonGroup.modelData.moveChannel > 0 ? String(buttonGroup.modelData.moveChannel) : ""
+                                numericValuesOnly:      true
+                                validator:              IntValidator { bottom: 1; top: 18 }
+                                onTextEdited:           buttonGroup.button.moveChannel = parseInt(text) || 0
+                            }
+
+                            QGCLabel { text: qsTr("Turn, channel number") }
+                            QGCTextField {
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
+                                text:                   buttonGroup.modelData.turnChannel > 0 ? String(buttonGroup.modelData.turnChannel) : ""
+                                numericValuesOnly:      true
+                                validator:              IntValidator { bottom: 1; top: 18 }
+                                onTextEdited:           buttonGroup.button.turnChannel = parseInt(text) || 0
+                            }
+                            RowLayout {
+                                spacing: ScreenTools.defaultFontPixelWidth
+
+                                QGCCheckBoxSlider {
+                                    text:       qsTr("Limit")
+                                    checked:    buttonGroup.modelData.turnLimited === true
+                                    onClicked: {
+                                        buttonGroup.button.turnLimited = checked
+                                        root._refresh()
+                                    }
+                                }
+                                QGCTextField {
+                                    Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 8
+                                    visible:                buttonGroup.modelData.turnLimited === true
+                                    text:                   buttonGroup.modelData.turnPercent > 0 ? String(buttonGroup.modelData.turnPercent) : ""
+                                    numericValuesOnly:      true
+                                    validator:              IntValidator { bottom: 1; top: 100 }
+                                    onTextEdited:           buttonGroup.button.turnPercent = parseInt(text) || 0
+                                }
+                                QGCLabel {
+                                    text:       "%"
+                                    visible:    buttonGroup.modelData.turnLimited === true
+                                }
+                            }
+                        }
+
+                        QGCLabel {
+                            Layout.fillWidth:   true
+                            wrapMode:           Text.WordWrap
+                            visible:            buttonGroup.rcSpeed
+                            text:               qsTr("Speeds (text on the button, share of the full stroke of the movement channel):")
+                        }
+
+                        Repeater {
+                            model: buttonGroup.rcSpeed ? buttonGroup.modelData.speeds : []
+
+                            RowLayout {
+                                id:         speedRow
+                                spacing:    ScreenTools.defaultFontPixelWidth
+
+                                required property var modelData
+                                required property int index
+
+                                property var speed: buttonGroup.button.speeds[index]
+
+                                QGCTextField {
+                                    Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 24
+                                    text:                   speedRow.modelData.name
+                                    placeholderText:        String(speedRow.index + 1)
+                                    onTextEdited:           speedRow.speed.name = text
+                                }
+                                QGCTextField {
+                                    Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 8
+                                    text:                   speedRow.modelData.percent > 0 ? String(speedRow.modelData.percent) : ""
+                                    numericValuesOnly:      true
+                                    validator:              IntValidator { bottom: 1; top: 100 }
+                                    onTextEdited:           speedRow.speed.percent = parseInt(text) || 0
+                                }
+                                QGCLabel { text: "%" }
+                                QGCButton {
+                                    text: qsTr("Remove")
+                                    onClicked: {
+                                        buttonGroup.button.speeds.splice(speedRow.index, 1)
+                                        root._refresh()
+                                    }
+                                }
+                            }
+                        }
+
+                        QGCLabel {
+                            Layout.fillWidth:   true
+                            visible:            buttonGroup.rcSpeed
+                            wrapMode:           Text.WordWrap
+                            color:              qgcPal.colorGrey
+                            font.pointSize:     ScreenTools.smallFontPointSize
+                            text:               qsTr("After connecting, the first speed is chosen. Without a limit the turn keeps its full stroke at every speed. The local HotRC remote is not limited.")
                         }
 
                         // A switch can name both states, e.g. "Day" / "Thermal"; with a GPIO (relay) function it
@@ -1023,7 +1166,7 @@ Rectangle {
                         ColumnLayout {
                             Layout.fillWidth:   true
                             spacing:            0
-                            visible:            buttonGroup.modelData.mode !== "momentary" && buttonGroup.modelData.mode !== "steps"
+                            visible:            !["momentary", "steps", "rcSpeed"].includes(buttonGroup.modelData.mode)
 
                             QGCTextField {
                                 Layout.fillWidth:   true
@@ -1042,6 +1185,7 @@ Rectangle {
 
                         QGCCheckBox {
                             text:       qsTr("On disarm: PWM to 1000, GPIO to 0")
+                            visible:    !buttonGroup.rcSpeed
                             checked:    buttonGroup.modelData.resetOnDisarm === true
                             onClicked: {
                                 buttonGroup.button.resetOnDisarm = checked
@@ -1061,6 +1205,7 @@ Rectangle {
                         QGCLabel {
                             Layout.fillWidth:   true
                             wrapMode:           Text.WordWrap
+                            visible:            !buttonGroup.rcSpeed
                             text:               buttonGroup.modelData.mode === "steps"
                                                     ? qsTr("Functions (output, type, values one after another, for example 1000,1500,2000):")
                                                     : qsTr("Functions (output, type, value when on, value when off; leave Off empty to send nothing):")
@@ -1188,7 +1333,18 @@ Rectangle {
                             }
 
                             QGCButton {
-                                text: qsTr("Add Function")
+                                text:       qsTr("Add Speed")
+                                visible:    buttonGroup.rcSpeed
+                                onClicked: {
+                                    const speeds = buttonGroup.button.speeds
+                                    speeds.push({ name: String(speeds.length + 1), percent: 100 })
+                                    root._refresh()
+                                }
+                            }
+
+                            QGCButton {
+                                text:       qsTr("Add Function")
+                                visible:    !buttonGroup.rcSpeed
                                 onClicked: {
                                     buttonGroup.button.functions.push(root._blankFunction())
                                     root._refresh()
@@ -1473,21 +1629,24 @@ Rectangle {
                     }
                 }
 
-                // Speed: from GPS, or from the motor revolutions (ESC telemetry) by the vehicle's own speed profile
+                // Speed: from GPS, from the motor revolutions (ESC telemetry), or from the throttle channel
                 SettingsGroupLayout {
                     id:                 speedGroup
                     Layout.fillWidth:   true
                     Layout.topMargin:   _margins * 0.5
                     heading:            qsTr("Speed")
-                    headingDescription: qsTr("Where the speed on the main screen comes from. GPS can be jammed or spoofed and then shows a wrong speed (a standing vehicle at 200 km/h); the vehicle's speed profile works it out from the motor revolutions of the ESC telemetry instead. Set here, it is used for this vehicle on every computer.")
+                    headingDescription: qsTr("Where the speed on the main screen comes from. GPS can be jammed or spoofed and then shows a wrong speed (a standing vehicle at 200 km/h). Set here, it is used for this vehicle on every computer.")
 
                     property var speed: root._edit.speed || root._blankSpeed()
-                    // Field edits change the object in place, which bindings do not see; counting them re-checks
-                    property int  edits:        0
-                    readonly property var  sources:         [ "gps", "motors", "rc" ]
-                    readonly property int  sourceIndex:     { edits; return Math.max(0, sources.indexOf(speed.source)) }
-                    readonly property bool fromRc:          sources[sourceIndex] === "rc"
-                    readonly property string profileLabel:  { edits; return speed.profileName ? speed.profileName : qsTr("Vehicle speed profile") }
+                    readonly property var  sources:     [ "gps", "motors", "rc" ]
+                    readonly property int  sourceIndex: Math.max(0, sources.indexOf(speed.source))
+                    readonly property bool fromMotors:  sources[sourceIndex] === "motors"
+                    readonly property bool fromRc:      sources[sourceIndex] === "rc"
+
+                    function number(text) {
+                        const value = parseFloat(text.replace(",", "."))
+                        return isNaN(value) || value < 0 ? 0 : value
+                    }
 
                     GridLayout {
                         columns:        2
@@ -1497,15 +1656,40 @@ Rectangle {
                         QGCLabel { text: qsTr("Speed source") }
                         QGCComboBox {
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 28
-                            model:                  [ qsTr("By GPS"), speedGroup.profileLabel, qsTr("Speed by RC") ]
+                            model:                  [ qsTr("GPS"), qsTr("Motor revolutions"), qsTr("RC channel") ]
                             currentIndex:           speedGroup.sourceIndex
-                            // Renaming the profile replaces the list, which resets the choice shown
-                            onModelChanged:         currentIndex = Qt.binding(function() { return speedGroup.sourceIndex })
                             onActivated: (sourceIndex) => {
                                 root._edit.speed = speedGroup.speed
                                 root._edit.speed.source = speedGroup.sources[sourceIndex]
                                 root._refresh()
                             }
+                        }
+
+                        QGCLabel {
+                            text:       qsTr("km/h at 1000 motor rpm")
+                            visible:    speedGroup.fromMotors
+                        }
+                        QGCTextField {
+                            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
+                            visible:                speedGroup.fromMotors
+                            text:                   speedGroup.speed.kmhPer1000Rpm > 0 ? String(speedGroup.speed.kmhPer1000Rpm) : ""
+                            placeholderText:        qsTr("not set")
+                            validator:              RegularExpressionValidator { regularExpression: /^[0-9]{0,4}([.,][0-9]{0,3})?$/ }
+                            onTextEdited:           speedGroup.speed.kmhPer1000Rpm = speedGroup.number(text)
+                        }
+
+                        QGCLabel {
+                            text:       qsTr("Throttle channel number")
+                            visible:    speedGroup.fromRc
+                        }
+                        QGCTextField {
+                            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
+                            visible:                speedGroup.fromRc
+                            text:                   speedGroup.speed.throttleChannel > 0 ? String(speedGroup.speed.throttleChannel) : ""
+                            placeholderText:        qsTr("not set")
+                            numericValuesOnly:      true
+                            validator:              IntValidator { bottom: 1; top: 18 }
+                            onTextEdited:           speedGroup.speed.throttleChannel = parseInt(text) || 0
                         }
 
                         QGCLabel {
@@ -1518,48 +1702,13 @@ Rectangle {
                             text:                   speedGroup.speed.maxKmh > 0 ? String(speedGroup.speed.maxKmh) : ""
                             placeholderText:        qsTr("not set")
                             validator:              RegularExpressionValidator { regularExpression: /^[0-9]{0,3}([.,][0-9]?)?$/ }
-                            onTextEdited: {
-                                const value = parseFloat(text.replace(",", "."))
-                                speedGroup.speed.maxKmh = (isNaN(value) || value < 0) ? 0 : value
-                                speedGroup.edits++
-                            }
-                        }
-
-                        QGCLabel {
-                            text:       qsTr("Profile name")
-                            visible:    !speedGroup.fromRc
-                        }
-                        QGCTextField {
-                            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 28
-                            visible:                !speedGroup.fromRc
-                            text:                   speedGroup.speed.profileName || ""
-                            placeholderText:        qsTr("e.g. the vehicle type")
-                            onTextEdited: {
-                                speedGroup.speed.profileName = text.trim()
-                                speedGroup.edits++
-                            }
-                        }
-
-                        QGCLabel {
-                            text:       qsTr("km/h at 1000 motor rpm")
-                            visible:    !speedGroup.fromRc
-                        }
-                        QGCTextField {
-                            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
-                            visible:                !speedGroup.fromRc
-                            text:                   speedGroup.speed.kmhPer1000Rpm > 0 ? String(speedGroup.speed.kmhPer1000Rpm) : ""
-                            placeholderText:        qsTr("not set")
-                            validator:              RegularExpressionValidator { regularExpression: /^[0-9]{0,4}([.,][0-9]{0,3})?$/ }
-                            onTextEdited: {
-                                const value = parseFloat(text.replace(",", "."))
-                                speedGroup.speed.kmhPer1000Rpm = (isNaN(value) || value < 0) ? 0 : value
-                                speedGroup.edits++
-                            }
+                            onTextEdited:           speedGroup.speed.maxKmh = speedGroup.number(text)
                         }
                     }
 
                     QGCLabel {
                         Layout.fillWidth:   true
+                        visible:            speedGroup.fromMotors || speedGroup.fromRc
                         wrapMode:           Text.WordWrap
                         font.pointSize:     ScreenTools.smallFontPointSize
                         color:              qgcPal.colorGrey

@@ -8,6 +8,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         HttpAuth.h
         MotorTelemetryMonitor.cc
         MotorTelemetryMonitor.h
+        RcSpeedButton.cc
+        RcSpeedButton.h
         RtspTalkClient.cc
         RtspTalkClient.h
         SecretProtector.cc

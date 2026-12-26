@@ -15,6 +15,7 @@
 #include "MultiVehicleManager.h"
 #include "QGCLoggingCategory.h"
 #include "QmlObjectListModel.h"
+#include "RcSpeedButton.h"
 #include "TCPLink.h"
 #include "UDPLink.h"
 #include "Vehicle.h"
@@ -147,6 +148,13 @@ UdpRcSettings UdpRcManager::_settingsFor(const LinkConfiguration* config) const
     const QVariantMap model = models->modelForLink(config->vehicleModel(), config->room());
     UdpRcSettings settings = UdpRcSettings::fromModel(model.value(QStringLiteral("rcControl")).toMap());
     settings.reverse = config->reverseDrive();
+    RcSpeedButton::Channels channels;
+    channels.throttle = settings.throttleChannel;
+    channels.roll = settings.steerChannel;
+    const RcSpeedButton::Scales scales =
+        RcSpeedButton::scales(model.value(QStringLiteral("buttons")).toList(), config->rcSpeeds(), channels);
+    settings.throttleShare = scales.throttle;
+    settings.steerShare = scales.roll;
     return settings;
 }
 

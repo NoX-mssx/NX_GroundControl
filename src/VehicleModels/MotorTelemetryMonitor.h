@@ -44,6 +44,8 @@ class MotorTelemetryMonitor : public QObject
     /// Motor revolutions per minute for the speed from the motors (the speed profile of a vehicle model): the average
     /// of every controller that reports, whatever the model shows; -1 while none reports
     Q_PROPERTY(double       wheelRpm    READ wheelRpm   NOTIFY wheelRpmChanged)
+    /// RC channel the vehicle drives on, from 1, as the vehicle model says
+    Q_PROPERTY(int throttleChannel READ throttleChannel WRITE setThrottleChannel NOTIFY throttleChannelChanged)
     /// Throttle the autopilot receives, 0 to 1 of its full stroke either way, for the speed by RC of a vehicle model.
     /// 0 while disarmed or in Hold, when it does not drive the motors; -1 while the RC channels are not reported
     Q_PROPERTY(double throttleShare READ throttleShare NOTIFY throttleShareChanged)
@@ -61,6 +63,9 @@ public:
     bool showTemperature() const { return _config.value(QStringLiteral("showTemperature"), true).toBool(); }
     double wheelRpm() const { return _wheelRpm; }
 
+    int throttleChannel() const { return _throttleChannel; }
+
+    void setThrottleChannel(int channel);
     double throttleShare() const { return _throttleShare; }
 
     /// Share of the full stroke of an RC channel, 0 to 1 to either side of its trim, as ArduPilot scales it
@@ -70,6 +75,7 @@ signals:
     void configChanged();
     void stateChanged();
     void wheelRpmChanged();
+    void throttleChannelChanged();
     void throttleShareChanged();
     /// A controller reported more errors than before; @p side "left" or "right"
     void errorCountIncreased(const QString &side, int added, int total);
@@ -119,6 +125,7 @@ private:
     QVariantList _alerts;
     int _level = 0;
     double _wheelRpm = -1;
+    int _throttleChannel = 3;
     int _throttlePwm = 0;     ///< Last value of the throttle channel
     qint64 _throttleAt = -1;  ///< _clock time of it; -1 never
     double _throttleShare = -1;
